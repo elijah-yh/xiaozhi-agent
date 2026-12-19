@@ -1,4 +1,4 @@
-# 硅谷小智（医疗版）前端工程 — `xiaozhi-ui`
+# 智医云诊（医疗版）前端工程 — `xiaozhi-ui`
 
 基于 Vue 3 + Vite 编写的流式对话前端，对接 Spring Boot 后端 `POST /xiaozhi/chat`（`text/stream;charset=utf-8`）。
 

@@ -226,7 +226,7 @@ onMounted(() => {
       <div class="brand">
         <div class="brand-icon">智</div>
         <div>
-          <div class="brand-title">硅谷小智</div>
+          <div class="brand-title">小辉辉智医云诊</div>
           <div class="brand-sub">北京协和医院 · 医疗版</div>
         </div>
       </div>
@@ -275,7 +275,7 @@ onMounted(() => {
       <section ref="messagesEl" class="messages">
         <div v-if="currentSession.messages.length === 0" class="welcome">
           <div class="welcome-badge">AI 分导诊 · 挂号助手 · 健康咨询</div>
-          <h2>你好，我是硅谷小智</h2>
+          <h2>你好，我是小辉辉智医云诊</h2>
           <p>
             我可以为你提供健康咨询、智能分导诊、号源查询以及预约/取消挂号服务。
             请选择下方快捷问题开始对话，或直接输入你的症状与需求。
