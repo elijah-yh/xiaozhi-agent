@@ -1,0 +1,37 @@
+# web服务访问端口
+server:
+  port: 8080
+
+# ===================== 阿里百炼平台 =====================
+langchain4j:
+  community:
+    dashscope:
+      # 通用文本向量模型（RAG）
+      embedding-model:
+        api-key: 'sk-ws-H.XPLLIIM.40OS.MEUCIE6_bvyXloP6E-mHKwqsYA0t4L2Zrht9cWWMEzxQ-vUxAiEAx6sGeghX4iIWWekmHjD6TBUkG6tsrMz8GDTHsjksttQ'
+        model-name: text-embedding-v3
+      # 流式对话模型（硅谷小智）
+      streaming-chat-model:
+        api-key: 'sk-ws-H.XPLLIIM.40OS.MEUCIE6_bvyXloP6E-mHKwqsYA0t4L2Zrht9cWWMEzxQ-vUxAiEAx6sGeghX4iIWWekmHjD6TBUkG6tsrMz8GDTHsjksttQ'
+        model-name: qwen-plus
+
+# ===================== Pinecone 向量库 =====================
+pinecone:
+  api-key: 'pcsk_425PgD_Gfia4GYxnHyYBUZfsSxWZ84HpHKScZAtMw2Ehbsn4bZko5Fs2zK5feBy916ZAG'
+
+# ===================== MongoDB 连接配置 =====================
+spring:
+  data:
+    mongodb:
+      uri: 'mongodb://localhost:27017/chat_memory_db'
+  # ===================== MySQL 基本数据源配置 =====================
+  datasource:
+    url: 'jdbc:mysql://localhost:3306/guiguxiaozhi?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&useSSL=false'
+    username: root
+    password: '123456'
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+# 开启 SQL 日志打印
+mybatis-plus:
+  configuration:
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
