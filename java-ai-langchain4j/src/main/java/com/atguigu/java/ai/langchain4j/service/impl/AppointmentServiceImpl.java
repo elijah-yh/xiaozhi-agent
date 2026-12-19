@@ -4,7 +4,7 @@ import com.atguigu.java.ai.langchain4j.entity.Appointment;
 import com.atguigu.java.ai.langchain4j.mapper.AppointmentMapper;
 import com.atguigu.java.ai.langchain4j.service.AppointmentService;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import org.springframework.stereotype.Service;
 
 @Service

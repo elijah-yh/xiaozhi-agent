@@ -12,10 +12,11 @@
         <maven.compiler.source>17</maven.compiler.source>
         <maven.compiler.target>17</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <spring-boot.version>3.2.6</spring-boot.version>
-        <knife4j.version>4.3.0</knife4j.version>
-        <langchain4j.version>1.0.0-beta3</langchain4j.version>
-        <mybatis-plus.version>3.5.11</mybatis-plus.version>
+        <spring-boot.version>3.5.16</spring-boot.version>
+        <knife4j.version>5.0.0</knife4j.version>
+        <langchain4j.version>1.25.0</langchain4j.version>
+        <langchain4j-community.version>1.25.0-beta35</langchain4j-community.version>
+        <mybatis-plus.version>3.5.19</mybatis-plus.version>
     </properties>
 
     <dependencies>
@@ -108,7 +109,7 @@
             <dependency>
                 <groupId>dev.langchain4j</groupId>
                 <artifactId>langchain4j-community-bom</artifactId>
-                <version>${langchain4j.version}</version>
+                <version>${langchain4j-community.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
