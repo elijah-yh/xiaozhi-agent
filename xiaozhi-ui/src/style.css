@@ -200,12 +200,21 @@ body,
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   background: #fff;
+}
+
+.chat-header > div:first-child {
+  min-width: 0;
+  flex: 1;
 }
 
 .chat-header h1 {
   font-size: 16px;
   font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .chat-header .header-meta {
@@ -214,6 +223,8 @@ body,
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .status-dot {

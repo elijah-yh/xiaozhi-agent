@@ -21,9 +21,15 @@ public class XiaozhiController {
     @Autowired
     private XiaozhiAgent xiaozhiAgent;
 
+    /**
+     * 对话接口：前端把会话 ID 和问题发过来，这里直接转交给 Agent，并把流式结果原样返回。
+     * Controller 只做转发，不做业务逻辑。
+     */
+    // produces = text/stream：告诉浏览器这是流式响应，边收边显示，不等全部生成完
     @Operation(summary = "对话")
     @PostMapping(value = "/chat", produces = "text/stream;charset=utf-8")
     public Flux<String> chat(@RequestBody ChatForm chatForm) {
+        // memoryId 决定用哪份记忆（前端本地保存，同一会话一直传同一个值）；message 是本轮问题
         return xiaozhiAgent.chat(chatForm.getMemoryId(), chatForm.getMessage());
     }
 }

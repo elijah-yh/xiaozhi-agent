@@ -143,12 +143,12 @@ async function sendMessage(presetText) {
     role: 'user',
     content: text
   })
-  const assistantMsg = {
+  session.messages.push({
     role: 'assistant',
     content: '',
     error: false
-  }
-  session.messages.push(assistantMsg)
+  })
+  const assistantMsg = session.messages[session.messages.length - 1]
 
   inputText.value = ''
   nextTick(autoResize)
@@ -169,7 +169,12 @@ async function sendMessage(presetText) {
     })
 
     if (!response.ok) {
-      throw new Error(`后端返回状态码 ${response.status}`)
+      const errBody = await response.text().catch(() => '')
+      throw new Error(
+        errBody
+          ? `后端返回状态码 ${response.status}：${errBody.slice(0, 200)}`
+          : `后端返回状态码 ${response.status}（请确认后端 http://localhost:8080 已启动）`
+      )
     }
 
     if (!response.body) {
