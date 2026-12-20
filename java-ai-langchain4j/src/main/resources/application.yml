@@ -18,6 +18,10 @@ langchain4j:
       embedding-model:
         api-key: 'sk-ws-H.XPLLIIM.40OS.MEUCIE6_bvyXloP6E-mHKwqsYA0t4L2Zrht9cWWMEzxQ-vUxAiEAx6sGeghX4iIWWekmHjD6TBUkG6tsrMz8GDTHsjksttQ'
         model-name: text-embedding-v3
+      # 重排序模型（RAG 精排，初筛后二次打分排序）
+      scoring-model:
+        api-key: 'sk-ws-H.XPLLIIM.40OS.MEUCIE6_bvyXloP6E-mHKwqsYA0t4L2Zrht9cWWMEzxQ-vUxAiEAx6sGeghX4iIWWekmHjD6TBUkG6tsrMz8GDTHsjksttQ'
+        model-name: gte-rerank-v2
 
 # ===================== Pinecone 向量库 =====================
 pinecone:

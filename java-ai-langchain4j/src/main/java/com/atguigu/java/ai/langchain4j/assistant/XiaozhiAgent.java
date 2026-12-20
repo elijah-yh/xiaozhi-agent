@@ -17,7 +17,7 @@ import static dev.langchain4j.service.spring.AiServiceWiringMode.EXPLICIT;
         streamingChatModel = "qwenStreamingChatModel", // 流式对话模型（百炼 qwen-plus），才能一个字一个字返回
         chatMemoryProvider = "chatMemoryProviderXiaozhi", // 会话记忆，让 Agent 记得多轮对话上下文
         tools = "appointmentTools", // 工具，Agent 判断需要时会自己调用
-        contentRetriever = "contentRetrieverXiaozhiPincone" // RAG 检索器，回答前先从知识库找资料
+        retrievalAugmentor = "retrievalAugmentorXiaozhi" // RAG 完整管线：检索 + 重排 + 注入，回答前先从知识库找资料
 )
 public interface XiaozhiAgent {
 

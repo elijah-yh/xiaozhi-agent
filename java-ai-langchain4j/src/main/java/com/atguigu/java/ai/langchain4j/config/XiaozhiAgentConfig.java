@@ -6,6 +6,10 @@ import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.memory.chat.ChatMemoryProvider;
 import dev.langchain4j.memory.chat.MessageWindowChatMemory;
 import dev.langchain4j.model.embedding.EmbeddingModel;
+import dev.langchain4j.model.scoring.ScoringModel;
+import dev.langchain4j.rag.DefaultRetrievalAugmentor;
+import dev.langchain4j.rag.RetrievalAugmentor;
+import dev.langchain4j.rag.content.aggregator.ReRankingContentAggregator;
 import dev.langchain4j.rag.content.retriever.ContentRetriever;
 import dev.langchain4j.rag.content.retriever.EmbeddingStoreContentRetriever;
 import dev.langchain4j.store.embedding.EmbeddingStore;
@@ -65,6 +69,23 @@ public class XiaozhiAgentConfig {
                 .minScore(0.85)
                 // 动态元数据过滤：先从问题里抠出科室，命中就只在该科室片段里检索；抠不出则全库检索
                 .dynamicFilter(query -> departmentExtractor.departmentFilter(query.text()))
+                .build();
+    }
+
+    /**
+     * 配置 RAG 完整管线：检索（初筛 5 条）→ 重排（rerank 重新打分取 Top 3）→ 注入提示词。
+     * 加了重排后，Agent 要绑这个管线（retrievalAugmentor），不再只绑单个检索器。
+     */
+    @Bean
+    RetrievalAugmentor retrievalAugmentorXiaozhi(ContentRetriever contentRetrieverXiaozhiPincone, ScoringModel scoringModel) {
+        return DefaultRetrievalAugmentor.builder()
+                // 第一步：初筛，问题和文档都转成向量，按余弦相似度取最像的 5 条
+                .contentRetriever(contentRetrieverXiaozhiPincone)
+                // 第二步：重排，初筛的 5 条交给 rerank 模型重新打分排序，取相关性最高的 3 条
+                .contentAggregator(ReRankingContentAggregator.builder()
+                        .scoringModel(scoringModel)
+                        .maxResults(3)
+                        .build())
                 .build();
     }
 }
