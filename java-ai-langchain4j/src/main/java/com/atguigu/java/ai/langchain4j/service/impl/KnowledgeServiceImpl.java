@@ -3,8 +3,10 @@ package com.atguigu.java.ai.langchain4j.service.impl;
 import com.atguigu.java.ai.langchain4j.service.KnowledgeService;
 import dev.langchain4j.data.document.Document;
 import dev.langchain4j.data.document.loader.FileSystemDocumentLoader;
+import dev.langchain4j.data.document.splitter.DocumentByParagraphSplitter;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.model.embedding.EmbeddingModel;
+import dev.langchain4j.model.embedding.onnx.HuggingFaceTokenCountEstimator;
 import dev.langchain4j.store.embedding.EmbeddingStore;
 import dev.langchain4j.store.embedding.EmbeddingStoreIngestor;
 import lombok.extern.slf4j.Slf4j;
@@ -48,11 +50,20 @@ public class KnowledgeServiceImpl implements KnowledgeService {
             documents.add(FileSystemDocumentLoader.loadDocument(path));
         }
 
+        // 自定义文档分割器：按段落切，每片不超过 300 token，重叠 30 token 保证连贯
+        // 注意：重叠只在段落超长需二次切时生效；段落总长小于上限时不会有重叠
+        // 第三个参数是「尺子」：HuggingFace 用公开 BERT 词表按 token 计数，属通用口径——不绑定模型厂商、免 apiKey、离线可用，量出的是近似值；
+        // 不传第三参则退化为按字符数；若要精确对口某模型族，可换对应 estimator（如 QwenTokenCountEstimator，已在 dashscope 依赖中）
+        DocumentByParagraphSplitter documentSplitter = new DocumentByParagraphSplitter(
+                300,
+                30,
+                new HuggingFaceTokenCountEstimator()); // token 分词器：按 token 计算
         // Ingestor 内部自动完成：切分片段 → 调 embeddingModel 转向量 → 写入 embeddingStore，
         // 这就是 RAG「知识入库」的完整动作，不需要我们手动切片
         EmbeddingStoreIngestor.builder()
                 .embeddingStore(embeddingStore)
                 .embeddingModel(embeddingModel)
+                .documentSplitter(documentSplitter)
                 .build()
                 .ingest(documents);
 

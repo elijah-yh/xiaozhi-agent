@@ -55,6 +55,11 @@
             <groupId>dev.langchain4j</groupId>
             <artifactId>langchain4j-spring-boot-starter</artifactId>
         </dependency>
+        <!-- HuggingFace token 分词器（段落切分按 token 计数），版本由 langchain4j-bom 管理 -->
+        <dependency>
+            <groupId>dev.langchain4j</groupId>
+            <artifactId>langchain4j-embeddings</artifactId>
+        </dependency>
 
         <!-- MongoDB（聊天记忆持久化） -->
         <dependency>
