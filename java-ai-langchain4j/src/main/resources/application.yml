@@ -27,6 +27,11 @@ langchain4j:
 pinecone:
   api-key: 'pcsk_425PgD_Gfia4GYxnHyYBUZfsSxWZ84HpHKScZAtMw2Ehbsn4bZko5Fs2zK5feBy916ZAG'
 
+# ===================== 智谱 BigModel（MCP 联网搜索） =====================
+zhipu:
+  mcp:
+    api-key: 'cc35857799e24c459938a728dc12a347.EBZshVIdmhejm1C3'
+
 # ===================== MongoDB 连接配置 =====================
 spring:
   data:
