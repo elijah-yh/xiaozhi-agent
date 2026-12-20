@@ -1,0 +1,16 @@
+# 构建产物
+target/
+*.class
+*.jar
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# 本地密钥配置（真实密钥，绝不提交）
+application-local.yml
+
+# 日志与系统文件
+*.log
+.DS_Store

@@ -1,0 +1,29 @@
+# 本地开发依赖：MySQL + MongoDB，方便别人 clone 后一键起库
+# 用法：docker compose up -d
+# 注意：若你本机已装 MySQL/MongoDB 并在跑，会端口冲突——此时不用起 Docker，直接连本机库即可
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: xiaozhi-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: '123456'   # 对应 application-local.yml 里的 MySQL 密码
+      TZ: Asia/Shanghai
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      # 首次启动自动执行建库建表
+      - ./sql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+
+  mongodb:
+    image: mongo:7
+    container_name: xiaozhi-mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+
+volumes:
+  mysql-data:
+  mongo-data:
