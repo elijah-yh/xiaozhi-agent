@@ -1,5 +1,6 @@
 package com.atguigu.java.ai.langchain4j.config;
 
+import com.atguigu.java.ai.langchain4j.rag.DepartmentExtractor;
 import com.atguigu.java.ai.langchain4j.store.MongoChatMemoryStore;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.memory.chat.ChatMemoryProvider;
@@ -28,6 +29,9 @@ public class XiaozhiAgentConfig {
     @Autowired
     private EmbeddingModel embeddingModel;
 
+    @Autowired
+    private DepartmentExtractor departmentExtractor;
+
     /**
      * 配置会话记忆提供者：按 memoryId 为每个会话创建独立的记忆窗口，让 Agent 记得之前聊过什么。
      */
@@ -55,10 +59,12 @@ public class XiaozhiAgentConfig {
                 .embeddingModel(embeddingModel)
                 // 检索的向量库，即知识库上传时灌入的 Pinecone
                 .embeddingStore(embeddingStore)
-                // 最多取 1 条最相关的知识片段
-                .maxResults(1)
-                // 相似度低于 0.8 的片段丢掉，避免不相干内容干扰回答
-                .minScore(0.8)
+                // 最多取 5 条最相关的知识片段，给模型更足上下文，也为评测算 Hit@3/MRR 铺路
+                .maxResults(5)
+                // 相似度低于 0.85 的片段丢掉，作为拦无关内容的兜底阈值
+                .minScore(0.85)
+                // 动态元数据过滤：先从问题里抠出科室，命中就只在该科室片段里检索；抠不出则全库检索
+                .dynamicFilter(query -> departmentExtractor.departmentFilter(query.text()))
                 .build();
     }
 }
