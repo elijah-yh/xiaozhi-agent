@@ -49,7 +49,7 @@ public class XiaozhiController {
 
     @Operation(summary = "删除会话记忆")
     @DeleteMapping("/memory/{memoryId}")
-    public String deleteMemory(@PathVariable Long memoryId) {
+    public String deleteMemory(@PathVariable("memoryId") Long memoryId) {
         mongoChatMemoryStore.deleteMessages(memoryId);
         return "删除成功";
     }
