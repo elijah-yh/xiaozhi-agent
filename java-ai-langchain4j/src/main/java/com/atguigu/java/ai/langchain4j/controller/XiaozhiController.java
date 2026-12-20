@@ -2,7 +2,9 @@ package com.atguigu.java.ai.langchain4j.controller;
 
 import com.atguigu.java.ai.langchain4j.assistant.XiaozhiAgent;
 import com.atguigu.java.ai.langchain4j.bean.ChatForm;
+import com.atguigu.java.ai.langchain4j.guardrail.SafeInputGuardrail;
 import com.atguigu.java.ai.langchain4j.store.MongoChatMemoryStore;
+import dev.langchain4j.data.message.UserMessage;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,6 +29,9 @@ public class XiaozhiController {
     @Autowired
     private MongoChatMemoryStore mongoChatMemoryStore;
 
+    @Autowired
+    private SafeInputGuardrail safeInputGuardrail;
+
     /**
      * 对话接口：前端把会话 ID 和问题发过来，这里直接转交给 Agent，并把流式结果原样返回。
      * Controller 只做转发，不做业务逻辑。
@@ -35,6 +40,9 @@ public class XiaozhiController {
     @Operation(summary = "对话")
     @PostMapping(value = "/chat", produces = "text/stream;charset=utf-8")
     public Flux<String> chat(@RequestBody ChatForm chatForm) {
+        if (!safeInputGuardrail.validate(UserMessage.from(chatForm.getMessage())).isSuccess()) {
+            return Flux.just(SafeInputGuardrail.BLOCKED_TIP);
+        }
         // memoryId 决定用哪份记忆（前端本地保存，同一会话一直传同一个值）；message 是本轮问题
         return xiaozhiAgent.chat(chatForm.getMemoryId(), chatForm.getMessage());
     }
