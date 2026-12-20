@@ -2,10 +2,13 @@ package com.atguigu.java.ai.langchain4j.controller;
 
 import com.atguigu.java.ai.langchain4j.assistant.XiaozhiAgent;
 import com.atguigu.java.ai.langchain4j.bean.ChatForm;
+import com.atguigu.java.ai.langchain4j.store.MongoChatMemoryStore;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.CrossOrigin;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -21,6 +24,9 @@ public class XiaozhiController {
     @Autowired
     private XiaozhiAgent xiaozhiAgent;
 
+    @Autowired
+    private MongoChatMemoryStore mongoChatMemoryStore;
+
     /**
      * 对话接口：前端把会话 ID 和问题发过来，这里直接转交给 Agent，并把流式结果原样返回。
      * Controller 只做转发，不做业务逻辑。
@@ -31,5 +37,12 @@ public class XiaozhiController {
     public Flux<String> chat(@RequestBody ChatForm chatForm) {
         // memoryId 决定用哪份记忆（前端本地保存，同一会话一直传同一个值）；message 是本轮问题
         return xiaozhiAgent.chat(chatForm.getMemoryId(), chatForm.getMessage());
+    }
+
+    @Operation(summary = "删除会话记忆")
+    @DeleteMapping("/memory/{memoryId}")
+    public String deleteMemory(@PathVariable Long memoryId) {
+        mongoChatMemoryStore.deleteMessages(memoryId);
+        return "删除成功";
     }
 }

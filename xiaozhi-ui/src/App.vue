@@ -101,6 +101,8 @@ function selectSession(memoryId) {
 }
 
 function deleteSession(memoryId) {
+  // 同步删后端 MongoDB 里的会话记忆（失败静默忽略，不影响本地删除）
+  fetch(`/xiaozhi/memory/${memoryId}`, { method: 'DELETE' }).catch(() => {})
   if (sessions.value.length === 1) {
     const fresh = createSession()
     sessions.value = [fresh]
