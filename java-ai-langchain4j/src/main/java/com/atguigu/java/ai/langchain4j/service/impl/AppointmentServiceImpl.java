@@ -47,8 +47,8 @@ public class AppointmentServiceImpl extends ServiceImpl<AppointmentMapper, Appoi
         if (getOne(appointment) != null) {
             return "您在相同的科室和时间已有预约";
         }
-        // 2. 条件扣减号源：remaining - 1（WHERE remaining > 0），影响行数为 0 即满号
-        if (deductSchedule(appointment) == 0) {
+        // 2. 条件扣减号源：remaining - 1（WHERE remaining > 0），扣不动即满号
+        if (!deductSchedule(appointment)) {
             return "该时段号源已约满，请换其他时间或医生";
         }
         // 3. 扣号成功再写预约；写入失败会与扣号一起回滚
@@ -58,20 +58,68 @@ public class AppointmentServiceImpl extends ServiceImpl<AppointmentMapper, Appoi
     }
 
     /**
-     * 扣减号源：按科室 + 日期 + 时段定位排班，remaining 减一；指定医生扣该医生，否则扣任意有号医生。
+     * 取消挂号主流程：删预约 → 回补号源，全程一个事务；无记录直接返回失败提示。
      */
-    private int deductSchedule(Appointment appointment) {
+    @Transactional
+    @Override
+    public String cancel(Appointment appointment) {
+        // 1. 查预约记录，没有则返回失败提示
+        Appointment appointmentDB = getOne(appointment);
+        if (appointmentDB == null) {
+            return "您没有预约记录，请核对预约科室和时间";
+        }
+        // 2. 删除预约记录
+        removeById(appointmentDB.getId());
+        // 3. 回补号源：该预约对应的医生排班 remaining + 1
+        restoreSchedule(appointmentDB);
+        return "取消预约成功";
+    }
+
+    /**
+     * 扣减号源：未指定医生时先选一位还有号的医生记进预约，再对该医生 remaining 减一。
+     */
+    private boolean deductSchedule(Appointment appointment) {
+        // 未指定医生：自动选一位还有号的医生，写进预约，保证取消时能回补到人
+        if (appointment.getDoctorName() == null || appointment.getDoctorName().isEmpty()) {
+            DoctorSchedule schedule = pickAvailable(appointment);
+            if (schedule == null) {
+                return false;
+            }
+            appointment.setDoctorName(schedule.getDoctorName());
+        }
         UpdateWrapper<DoctorSchedule> wrapper = new UpdateWrapper<>();
         wrapper.setSql("remaining = remaining - 1");
         wrapper.eq("department", appointment.getDepartment());
         wrapper.eq("date", appointment.getDate());
         wrapper.eq("time", appointment.getTime());
+        wrapper.eq("doctor_name", appointment.getDoctorName());
         wrapper.gt("remaining", 0);
-        if (appointment.getDoctorName() != null && !appointment.getDoctorName().isEmpty()) {
-            wrapper.eq("doctor_name", appointment.getDoctorName());
-        } else {
-            wrapper.last("LIMIT 1");
-        }
-        return doctorScheduleMapper.update(null, wrapper);
+        return doctorScheduleMapper.update(null, wrapper) > 0;
+    }
+
+    /**
+     * 回补号源：按预约里记的科室、日期、时段、医生，remaining 加一。
+     */
+    private void restoreSchedule(Appointment appointmentDB) {
+        UpdateWrapper<DoctorSchedule> wrapper = new UpdateWrapper<>();
+        wrapper.setSql("remaining = remaining + 1");
+        wrapper.eq("department", appointmentDB.getDepartment());
+        wrapper.eq("date", appointmentDB.getDate());
+        wrapper.eq("time", appointmentDB.getTime());
+        wrapper.eq("doctor_name", appointmentDB.getDoctorName());
+        doctorScheduleMapper.update(null, wrapper);
+    }
+
+    /**
+     * 在该科室该时段挑一位还有号的医生；没有则返回 null。
+     */
+    private DoctorSchedule pickAvailable(Appointment appointment) {
+        LambdaQueryWrapper<DoctorSchedule> queryWrapper = new LambdaQueryWrapper<>();
+        queryWrapper.eq(DoctorSchedule::getDepartment, appointment.getDepartment());
+        queryWrapper.eq(DoctorSchedule::getDate, appointment.getDate());
+        queryWrapper.eq(DoctorSchedule::getTime, appointment.getTime());
+        queryWrapper.gt(DoctorSchedule::getRemaining, 0);
+        queryWrapper.last("LIMIT 1");
+        return doctorScheduleMapper.selectOne(queryWrapper);
     }
 }

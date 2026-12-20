@@ -24,19 +24,7 @@ public class AppointmentTools {
 
     @Tool(name = "取消预约挂号", value = "根据参数，查询预约是否存在，如果存在则删除预约记录并返回取消预约成功，否则返回取消预约失败")
     public String cancelAppointment(Appointment appointment) {
-        Appointment appointmentDB = appointmentService.getOne(appointment);
-
-        if (appointmentDB != null) {
-            // 删除预约记录
-            if (appointmentService.removeById(appointmentDB.getId())) {
-                return "取消预约成功";
-            } else {
-                return "取消预约失败";
-            }
-        }
-
-        // 取消失败
-        return "您没有预约记录，请核对预约科室和时间";
+        return appointmentService.cancel(appointment);
     }
 
     @Tool(name = "查询是否有号源", value = "根据科室名称，日期，时间和医生查询是否有号源，并返回给用户")
