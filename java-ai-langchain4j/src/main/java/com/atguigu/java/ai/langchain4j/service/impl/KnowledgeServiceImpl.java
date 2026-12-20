@@ -2,6 +2,7 @@ package com.atguigu.java.ai.langchain4j.service.impl;
 
 import com.atguigu.java.ai.langchain4j.service.KnowledgeService;
 import dev.langchain4j.data.document.Document;
+import dev.langchain4j.data.document.Metadata;
 import dev.langchain4j.data.document.loader.FileSystemDocumentLoader;
 import dev.langchain4j.data.document.splitter.DocumentByParagraphSplitter;
 import dev.langchain4j.data.segment.TextSegment;
@@ -13,6 +14,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -46,8 +48,8 @@ public class KnowledgeServiceImpl implements KnowledgeService {
         List<Document> documents = new ArrayList<>();
         for (String path : paths) {
             log.info("加载知识库文档：{}", path);
-            // 按路径把 md 文件读成 Document
-            documents.add(FileSystemDocumentLoader.loadDocument(path));
+            // 按路径把 md 文件读成 Document，并补上检索用的元数据（来源文件、所属科室）
+            documents.add(loadWithMetadata(path));
         }
 
         // 自定义文档分割器：按段落切，每片不超过 300 token，重叠 30 token 保证连贯
@@ -68,5 +70,31 @@ public class KnowledgeServiceImpl implements KnowledgeService {
                 .ingest(documents);
 
         log.info("知识库上传完成，耗时={}ms", System.currentTimeMillis() - start);
+    }
+
+    /**
+     * 加载文档并补检索元数据：source=来源文件名，department=所属科室（文件名「XX科.md」时提取）。
+     * 元数据会随切分继承到每个片段上，供检索时按来源/科室过滤与溯源。
+     */
+    private Document loadWithMetadata(String path) {
+        Document document = FileSystemDocumentLoader.loadDocument(path);
+        String fileName = Path.of(path).getFileName().toString();
+        Metadata metadata = document.metadata().copy()
+                .put("source", fileName);
+        String department = extractDepartment(fileName);
+        if (department != null) {
+            metadata.put("department", department);
+        }
+        return Document.from(document.text(), metadata);
+    }
+
+    /**
+     * 从文件名提取科室：约定科室文档命名为「XX科.md」，其余文档（医院信息、科室信息）无科室归属，返回 null。
+     */
+    private String extractDepartment(String fileName) {
+        if (fileName.endsWith("科.md")) {
+            return fileName.substring(0, fileName.length() - 3);
+        }
+        return null;
     }
 }
