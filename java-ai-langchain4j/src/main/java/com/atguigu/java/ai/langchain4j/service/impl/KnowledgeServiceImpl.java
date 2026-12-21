@@ -16,17 +16,29 @@ import org.springframework.stereotype.Service;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 @Slf4j
 @Service
 public class KnowledgeServiceImpl implements KnowledgeService {
 
-    private static final List<String> DEFAULT_DOC_PATHS = Arrays.asList(
-            "C:/Users/91538/Desktop/xiaozhi-agent/java-ai-langchain4j/knowledge/医院信息.md",
-            "C:/Users/91538/Desktop/xiaozhi-agent/java-ai-langchain4j/knowledge/科室信息.md",
-            "C:/Users/91538/Desktop/xiaozhi-agent/java-ai-langchain4j/knowledge/神经内科.md");
+    /** 默认知识库目录：仓库内 knowledge 文件夹，换仓库位置时只改这一行 */
+    private static final String DEFAULT_DOC_DIR =
+            "D:/ruanJianAnZhuang/IDEA/workspace/xiaozhi-agent/java-ai-langchain4j/knowledge";
+
+    /** 默认灌库文档：医院信息 + 科室信息 + 9 个科室，文件名「XX科.md」会自动带上 department 元数据 */
+    private static final List<String> DEFAULT_DOC_FILES = List.of(
+            "医院信息.md",
+            "科室信息.md",
+            "神经内科.md",
+            "心内科.md",
+            "呼吸内科.md",
+            "消化内科.md",
+            "骨科.md",
+            "儿科.md",
+            "眼科.md",
+            "皮肤科.md",
+            "妇产科.md");
 
     @Autowired
     private EmbeddingStore<TextSegment> embeddingStore;
@@ -39,9 +51,11 @@ public class KnowledgeServiceImpl implements KnowledgeService {
      */
     @Override
     public void upload(List<String> filePaths) {
-        // 没传路径就用默认的 3 份知识库文档
+        // 没传路径就用默认的 11 份知识库文档
         boolean useDefault = filePaths == null || filePaths.isEmpty();
-        List<String> paths = useDefault ? DEFAULT_DOC_PATHS : filePaths;
+        List<String> paths = useDefault
+                ? DEFAULT_DOC_FILES.stream().map(name -> DEFAULT_DOC_DIR + "/" + name).toList()
+                : filePaths;
         log.info("知识库上传开始，来源={}，文档数量={}", useDefault ? "默认" : "请求参数", paths.size());
 
         long start = System.currentTimeMillis();
