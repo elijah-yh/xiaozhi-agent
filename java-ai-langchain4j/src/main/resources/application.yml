@@ -24,7 +24,17 @@ langchain4j:
         api-key: ${DASHSCOPE_API_KEY:}
         model-name: gte-rerank-v2
 
-# ===================== Pinecone 向量库 =====================
+# ===================== 向量库切换 =====================
+# 默认走 Milvus（Zilliz Cloud）；要切回 Pinecone 时设置 VECTOR_STORE_PROVIDER=pinecone
+vector-store:
+  provider: ${VECTOR_STORE_PROVIDER:milvus}
+
+# ===================== Zilliz Cloud / Milvus =====================
+# Token 只从环境变量读取；集群地址、库名、collection 和 Pinecone 的 index/namespace 一样固定写在代码里
+milvus:
+  token: ${ZILLIZ_TOKEN:}
+
+# ===================== Pinecone 向量库（可选） =====================
 pinecone:
   api-key: ${PINECONE_API_KEY:}
 

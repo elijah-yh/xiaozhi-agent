@@ -3,13 +3,22 @@ package com.atguigu.java.ai.langchain4j.config;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.model.embedding.EmbeddingModel;
 import dev.langchain4j.store.embedding.EmbeddingStore;
+import dev.langchain4j.store.embedding.milvus.MilvusEmbeddingStore;
 import dev.langchain4j.store.embedding.pinecone.PineconeEmbeddingStore;
 import dev.langchain4j.store.embedding.pinecone.PineconeServerlessIndexConfig;
+import io.milvus.param.IndexType;
+import io.milvus.param.MetricType;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+/**
+ * 向量库配置：Pinecone 和 Milvus 两套实现二选一，由 vector-store.provider 控制。
+ * milvus（默认）：走 Zilliz Cloud；pinecone：走原来的 Pinecone 索引。
+ * 两个 Bean 返回同一类型，Spring 只会创建当前选中的那个，业务代码按类型注入即可。
+ */
 @Configuration
 public class EmbeddingStoreConfig {
 
@@ -19,12 +28,16 @@ public class EmbeddingStoreConfig {
     @Value("${pinecone.api-key}")
     private String pineconeApiKey;
 
+    @Value("${milvus.token}")
+    private String milvusToken;
+
     /**
-     * 创建向量库（RAG 的知识存放处），当前用云端 Pinecone。
+     * Pinecone 向量库（可选）：vector-store.provider=pinecone 时启用。
      * 知识上传时切成片段、转成向量后存进来；用户提问时检索器也来这里比对相似度。
      */
     @Bean
-    public EmbeddingStore<TextSegment> embeddingStore() {
+    @ConditionalOnProperty(name = "vector-store.provider", havingValue = "pinecone")
+    public EmbeddingStore<TextSegment> pineconeEmbeddingStore() {
         // 创建向量存储；apiKey 从 application.yml 读取，不硬编码
         EmbeddingStore<TextSegment> embeddingStore = PineconeEmbeddingStore.builder()
                 .apiKey(pineconeApiKey)
@@ -41,6 +54,32 @@ public class EmbeddingStoreConfig {
                 .build();
 
         return embeddingStore;
+    }
+
+    /**
+     * Milvus / Zilliz Cloud 向量库（默认）：vector-store.provider=milvus 或未配置时启用。
+     * token 从环境变量读取；集群地址、库名、collection 固定写在代码里；首次启动时 collection 不存在会自动创建并建索引。
+     * 当前只读验证阶段不要启动应用，避免自动创建 collection。
+     */
+    @Bean
+    @ConditionalOnProperty(name = "vector-store.provider", havingValue = "milvus", matchIfMissing = true)
+    public EmbeddingStore<TextSegment> milvusEmbeddingStore() {
+        return MilvusEmbeddingStore.builder()
+                // Zilliz Cloud 集群地址、API Key、数据库名
+                .uri("https://in03-84be745d003639a.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn")
+                .token(milvusToken)
+                .databaseName("default")
+                // collection 相当于「表」，名字按业务知识库命名
+                .collectionName("xiaozhi_knowledge")
+                // 向量维度必须和 embeddingModel 输出一致
+                .dimension(embeddingModel.dimension())
+                // Zilliz Cloud 托管索引，交给服务端按数据规模选择
+                .indexType(IndexType.AUTOINDEX)
+                // 文本向量用余弦相似度，和检索器打分口径一致
+                .metricType(MetricType.COSINE)
+                // 写入后立即 flush，保证上传知识后马上能检索到
+                .autoFlushOnInsert(true)
+                .build();
     }
 
 }

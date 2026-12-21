@@ -86,7 +86,7 @@ public class XiaozhiAgentConfig {
                 .builder()
                 // 用同一个向量模型把用户问题编码成向量，才能和库里的文档向量比相似度
                 .embeddingModel(embeddingModel)
-                // 检索的向量库，即知识库上传时灌入的 Pinecone
+                // 检索的向量库，由 vector-store.provider 决定：默认 Milvus，可切回 Pinecone
                 .embeddingStore(embeddingStore)
                 // 最多取 5 条最相关的知识片段，给模型更足上下文，也为评测算 Hit@3/MRR 铺路
                 .maxResults(5)

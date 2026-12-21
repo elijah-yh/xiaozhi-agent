@@ -78,10 +78,15 @@
             <version>${mybatis-plus.version}</version>
         </dependency>
 
-        <!-- Pinecone 向量数据库 -->
+        <!-- Pinecone 向量数据库（可选，vector-store.provider=pinecone 时启用） -->
         <dependency>
             <groupId>dev.langchain4j</groupId>
             <artifactId>langchain4j-pinecone</artifactId>
+        </dependency>
+        <!-- Milvus / Zilliz Cloud 向量数据库（默认，vector-store.provider=milvus） -->
+        <dependency>
+            <groupId>dev.langchain4j</groupId>
+            <artifactId>langchain4j-milvus</artifactId>
         </dependency>
 
         <!-- MCP（模型上下文协议）：Agent 按标准协议接入远程工具，这里接智谱联网搜索 -->
