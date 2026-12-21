@@ -15,7 +15,7 @@ import static dev.langchain4j.service.spring.AiServiceWiringMode.EXPLICIT;
 @AiService(
         wiringMode = EXPLICIT, // 显式装配：下面引用的 Bean 名字必须和配置类里的方法名对得上
         streamingChatModel = "qwenStreamingChatModel", // 流式对话模型（百炼 qwen-plus），才能一个字一个字返回
-        chatMemoryProvider = "chatMemoryProviderXiaozhi", // 会话记忆，让 Agent 记得多轮对话上下文
+        chatMemoryProvider = "chatMemoryProviderSummary", // 会话记忆，让 Agent 记得多轮对话上下文
         tools = "appointmentTools", // 本地工具：预约挂号等业务方法，Agent 判断需要时会自己调用
         toolProvider = "mcpToolProvider", // MCP 工具：智谱联网搜索，按标准协议动态挂载的远程工具
         retrievalAugmentor = "retrievalAugmentorXiaozhi" // RAG 完整管线：检索 + 重排 + 注入，回答前先从知识库找资料

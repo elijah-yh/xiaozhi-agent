@@ -15,7 +15,7 @@ import static dev.langchain4j.service.spring.AiServiceWiringMode.EXPLICIT;
 @AiService(
         wiringMode = EXPLICIT,
         streamingChatModel = "qwenStreamingChatModel", // 流式输出，前端边收边显示
-        chatMemoryProvider = "chatMemoryProviderXiaozhi", // 与主 Agent 共用记忆，切换意图后上下文不断
+        chatMemoryProvider = "chatMemoryProviderSummary", // 与主 Agent 共用记忆，切换意图后上下文不断
         retrievalAugmentor = "retrievalAugmentorXiaozhi" // 只挂 RAG：检索 + 重排 + 注入来源标签
 )
 public interface MedicalConsultAgent {

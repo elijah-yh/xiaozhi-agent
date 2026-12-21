@@ -1,10 +1,12 @@
 package com.atguigu.java.ai.langchain4j.config;
 
+import com.atguigu.java.ai.langchain4j.memory.SummarizingChatMemory;
 import com.atguigu.java.ai.langchain4j.rag.DepartmentExtractor;
 import com.atguigu.java.ai.langchain4j.store.MongoChatMemoryStore;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.memory.chat.ChatMemoryProvider;
 import dev.langchain4j.memory.chat.MessageWindowChatMemory;
+import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.embedding.EmbeddingModel;
 import dev.langchain4j.model.scoring.ScoringModel;
 import dev.langchain4j.rag.DefaultRetrievalAugmentor;
@@ -21,8 +23,8 @@ import org.springframework.context.annotation.Configuration;
 import java.util.List;
 
 /**
- * Agent 的两个核心组件配置：会话记忆（多轮对话上下文）和 RAG 内容检索（从知识库找资料）。
- * 这两个 Bean 会被 XiaozhiAgent 接口通过名字引用。
+ * Agent 的核心组件配置：会话记忆（摘要压缩和不压缩两套）和 RAG 内容检索（从知识库找资料）。
+ * 这些 Bean 会被 Agent 接口通过名字引用。
  */
 @Configuration
 public class XiaozhiAgentConfig {
@@ -39,19 +41,39 @@ public class XiaozhiAgentConfig {
     @Autowired
     private DepartmentExtractor departmentExtractor;
 
+    @Autowired
+    private ChatModel chatModel;
+
     /**
-     * 配置会话记忆提供者：按 memoryId 为每个会话创建独立的记忆窗口，让 Agent 记得之前聊过什么。
+     * 不压缩的会话记忆：只保留最近 20 条，超窗直接丢弃最旧消息。
+     * 三个 Agent 的 chatMemoryProvider 统一写同一个 Bean 名，换名就能切换整套记忆策略。
      */
     @Bean
-    ChatMemoryProvider chatMemoryProviderXiaozhi() {
+    ChatMemoryProvider chatMemoryProviderNoSummary() {
         return memoryId -> MessageWindowChatMemory.builder()
-                // memoryId 由前端请求传入，每个会话用自己的记忆，互不串台
                 .id(memoryId)
                 // 只保留最近 20 条消息，太早的会被挤掉，防止提示词越撑越长
                 .maxMessages(20)
                 // 记忆存到 MongoDB 而不是内存，服务重启后还能找回历史
                 .chatMemoryStore(mongoChatMemoryStore)
                 .build();
+    }
+
+    /**
+     * 带 LLM 摘要压缩的会话记忆：消息超过 20 条时，把较早消息压成摘要，最近 10 条原样保留。
+     */
+    @Bean
+    ChatMemoryProvider chatMemoryProviderSummary() {
+        return memoryId -> new SummarizingChatMemory(
+                // memoryId 由前端请求传入，每个会话用自己的记忆，互不串台
+                memoryId,
+                // 超窗压缩用非流式模型，只做一次摘要，不参与对用户的流式输出
+                chatModel,
+                // 记忆存到 MongoDB 而不是内存，服务重启后还能找回历史
+                mongoChatMemoryStore,
+                // 最多保留 20 条；超过后把较早消息摘要压缩，最近 10 条原样保留
+                20,
+                10);
     }
 
     /**

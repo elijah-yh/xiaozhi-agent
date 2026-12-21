@@ -15,7 +15,7 @@ import static dev.langchain4j.service.spring.AiServiceWiringMode.EXPLICIT;
 @AiService(
         wiringMode = EXPLICIT,
         streamingChatModel = "qwenStreamingChatModel", // 流式输出，前端边收边显示
-        chatMemoryProvider = "chatMemoryProviderXiaozhi", // 与主 Agent 共用记忆，切换意图后上下文不断
+        chatMemoryProvider = "chatMemoryProviderSummary", // 与主 Agent 共用记忆，切换意图后上下文不断
         tools = "appointmentTools" // 只挂本地挂号工具，不挂 MCP
 )
 public interface AppointmentAgent {
