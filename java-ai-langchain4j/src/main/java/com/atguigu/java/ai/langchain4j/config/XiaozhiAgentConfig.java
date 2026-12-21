@@ -10,12 +10,15 @@ import dev.langchain4j.model.scoring.ScoringModel;
 import dev.langchain4j.rag.DefaultRetrievalAugmentor;
 import dev.langchain4j.rag.RetrievalAugmentor;
 import dev.langchain4j.rag.content.aggregator.ReRankingContentAggregator;
+import dev.langchain4j.rag.content.injector.DefaultContentInjector;
 import dev.langchain4j.rag.content.retriever.ContentRetriever;
 import dev.langchain4j.rag.content.retriever.EmbeddingStoreContentRetriever;
 import dev.langchain4j.store.embedding.EmbeddingStore;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+
+import java.util.List;
 
 /**
  * Agent 的两个核心组件配置：会话记忆（多轮对话上下文）和 RAG 内容检索（从知识库找资料）。
@@ -85,6 +88,12 @@ public class XiaozhiAgentConfig {
                 .contentAggregator(ReRankingContentAggregator.builder()
                         .scoringModel(scoringModel)
                         .maxResults(3)
+                        .build())
+                // 第三步：注入，把检索到的片段拼进提示词。默认注入器只拼片段正文，
+                // 这里显式指定一个配置了元数据的注入器，让来源文件名和科室也随正文拼上，模型才能注明出处
+                .contentInjector(DefaultContentInjector.builder()
+                        // 指定要拼进提示词的元数据键：灌库时已写进每个片段，注入时缀在正文前；片段里没有的键自动跳过
+                        .metadataKeysToInclude(List.of("source", "department"))
                         .build())
                 .build();
     }
