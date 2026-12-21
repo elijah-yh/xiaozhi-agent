@@ -1,5 +1,7 @@
 package com.atguigu.java.ai.langchain4j.controller;
 
+import com.atguigu.java.ai.langchain4j.assistant.AppointmentAgent;
+import com.atguigu.java.ai.langchain4j.assistant.MedicalConsultAgent;
 import com.atguigu.java.ai.langchain4j.assistant.XiaozhiAgent;
 import com.atguigu.java.ai.langchain4j.bean.ChatForm;
 import com.atguigu.java.ai.langchain4j.guardrail.SafeInputGuardrail;
@@ -38,6 +40,12 @@ public class XiaozhiController {
     @Autowired
     private IntentRouter intentRouter;
 
+    @Autowired
+    private MedicalConsultAgent medicalConsultAgent;
+
+    @Autowired
+    private AppointmentAgent appointmentAgent;
+
     /**
      * 对话接口：前端把会话 ID 和问题发过来，这里直接转交给 Agent，并把流式结果原样返回。
      * Controller 只做转发，不做业务逻辑。
@@ -58,6 +66,24 @@ public class XiaozhiController {
     public Map<String, Object> intent(@RequestBody ChatForm chatForm) {
         return Map.of("message", chatForm.getMessage(),
                 "intent", intentRouter.classify(chatForm.getMessage()));
+    }
+
+    @Operation(summary = "医学咨询（演示）")
+    @PostMapping(value = "/consult", produces = "text/stream;charset=utf-8")
+    public Flux<String> consult(@RequestBody ChatForm chatForm) {
+        if (!safeInputGuardrail.validate(UserMessage.from(chatForm.getMessage())).isSuccess()) {
+            return Flux.just(SafeInputGuardrail.BLOCKED_TIP);
+        }
+        return medicalConsultAgent.chat(chatForm.getMemoryId(), chatForm.getMessage());
+    }
+
+    @Operation(summary = "预约挂号（演示）")
+    @PostMapping(value = "/appointment", produces = "text/stream;charset=utf-8")
+    public Flux<String> appointment(@RequestBody ChatForm chatForm) {
+        if (!safeInputGuardrail.validate(UserMessage.from(chatForm.getMessage())).isSuccess()) {
+            return Flux.just(SafeInputGuardrail.BLOCKED_TIP);
+        }
+        return appointmentAgent.chat(chatForm.getMemoryId(), chatForm.getMessage());
     }
 
     @Operation(summary = "删除会话记忆")
