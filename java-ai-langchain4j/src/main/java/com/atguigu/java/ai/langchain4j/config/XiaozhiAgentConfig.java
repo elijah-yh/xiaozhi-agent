@@ -90,8 +90,8 @@ public class XiaozhiAgentConfig {
                 .embeddingStore(embeddingStore)
                 // 最多取 5 条最相关的知识片段，给模型更足上下文，也为评测算 Hit@3/MRR 铺路
                 .maxResults(5)
-                // 相似度低于 0.85 的片段丢掉，作为拦无关内容的兜底阈值
-                .minScore(0.85)
+                // 相似度低于 0.6 的片段丢掉；Milvus 余弦分数会换算成 (cos+1)/2，0.6 相当于 cos ≥ 0.2
+                .minScore(0.6)
                 // 动态元数据过滤：先从问题里抠出科室，命中就只在该科室片段里检索；抠不出则全库检索
                 .dynamicFilter(query -> departmentExtractor.departmentFilter(query.text()))
                 .build();
