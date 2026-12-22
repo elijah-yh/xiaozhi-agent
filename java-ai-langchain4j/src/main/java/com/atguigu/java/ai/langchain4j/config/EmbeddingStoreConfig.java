@@ -65,10 +65,10 @@ public class EmbeddingStoreConfig {
     @ConditionalOnProperty(name = "vector-store.provider", havingValue = "milvus", matchIfMissing = true)
     public EmbeddingStore<TextSegment> milvusEmbeddingStore() {
         return MilvusEmbeddingStore.builder()
-                // Zilliz Cloud 集群地址、API Key、数据库名
+                // Zilliz Cloud 集群地址、API Key；不显式指定 databaseName，
+                // 请求不带库名，由服务端用集群默认库；显式传 "default" 会被 RBAC 拒绝（PrivilegeSearch）
                 .uri("https://in03-84be745d003639a.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn")
                 .token(milvusToken)
-                .databaseName("default")
                 // collection 相当于「表」，名字按业务知识库命名
                 .collectionName("xiaozhi_knowledge")
                 // 向量维度必须和 embeddingModel 输出一致
