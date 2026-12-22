@@ -5,6 +5,7 @@ import dev.langchain4j.rag.AugmentationRequest;
 import dev.langchain4j.rag.AugmentationResult;
 import dev.langchain4j.rag.RetrievalAugmentor;
 import dev.langchain4j.rag.content.Content;
+import dev.langchain4j.rag.content.ContentMetadata;
 import dev.langchain4j.rag.content.retriever.ContentRetriever;
 import dev.langchain4j.rag.query.Metadata;
 import dev.langchain4j.rag.query.Query;
@@ -17,7 +18,7 @@ import java.util.List;
 /**
  * RAG 检索评测基线测试（第一版）：
  * 对同一批评测用例分别执行「初筛（仅向量检索）」和「完整管线（检索 + 重排）」，
- * 统计 Hit@1、Hit@3、MRR 和无答案拒答率，用于对比重排带来的排序与拦截收益。
+ * 统计 Hit@1、Hit@3、MRR 和无答案拒答率，并打印每道题的相似度得分用于调优 minScore。
  */
 @SpringBootTest
 public class RagBaselineTest1 {
@@ -52,7 +53,7 @@ public class RagBaselineTest1 {
     }
 
     /**
-     * 通用评测方法：遍历用例拉取片段、计算四项检索指标并打印报表。
+     * 通用评测方法：遍历用例拉取片段、打印得分明细、计算四项检索指标并打印报表。
      *
      * @param title     当前评测分支的打印标题
      * @param cases     评测用例数组（[问题, 期望关键词]）
@@ -66,12 +67,24 @@ public class RagBaselineTest1 {
         int noAnswerTotal = 0;    // 无答案题总数量
         int noAnswerRejected = 0; // 无答案题成功返回空（被拒答/拦截）的题数
 
+        System.out.println("\n" + title);
+
         for (String[] item : cases) {
             String question = item[0];      // 当前评测问题
             String expectKeyword = item[1]; // 期望命中的关键词（null 代表无答案题）
 
             // 按开关组装请求并查出当前题的片段列表（初筛或重排后）
             List<Content> contents = loadContents(question, useRerank);
+
+            // 打印当前题返回的块数量和每块的 SCORE 分数（用于反推 minScore）
+            System.out.println("问题: " + question + " (期望: " + (expectKeyword == null ? "无答案" : expectKeyword) + ") -> 返回块数: " + contents.size());
+            for (int i = 0; i < contents.size(); i++) {
+                Content content = contents.get(i);
+                Object score = content.metadata().get(ContentMetadata.SCORE);
+                String text = content.textSegment().text();
+                boolean hit = expectKeyword != null && text.contains(expectKeyword);
+                System.out.printf("   [%d] score=%s, 命中期望=%s%n", i + 1, score, hit);
+            }
 
             // 1. 无答案题分支：检索结果为空才算成功拦截，避免把无关片段喂给大模型引发幻觉
             if (expectKeyword == null) {
@@ -99,7 +112,7 @@ public class RagBaselineTest1 {
         }
 
         // 输出当前管线的汇总指标
-        System.out.println(title);
+        System.out.println("--- 汇总 ---");
         System.out.printf("Hit@1 = %d / %d%n", hit1, total);
         System.out.printf("Hit@3 = %d / %d%n", hit3, total);
         // 有答案题为 0 时防除零，MRR 保留 3 位小数
