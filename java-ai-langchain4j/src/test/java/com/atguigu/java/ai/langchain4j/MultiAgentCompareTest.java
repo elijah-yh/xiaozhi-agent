@@ -1,13 +1,21 @@
 package com.atguigu.java.ai.langchain4j;
 
-import com.atguigu.java.ai.langchain4j.assistant.XiaozhiAgent;
+import com.atguigu.java.ai.langchain4j.rag.RagService;
 import com.atguigu.java.ai.langchain4j.service.ChatService;
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.io.ClassPathResource;
 import reactor.core.publisher.Flux;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -19,10 +27,13 @@ import java.util.concurrent.atomic.AtomicReference;
 public class MultiAgentCompareTest {
 
     @Autowired
-    private XiaozhiAgent xiaozhiAgent;
+    private ChatClient xiaozhiAgent;
 
     @Autowired
     private ChatService chatService;
+
+    @Autowired
+    private RagService ragService;
 
     /** 对比用例：标签 + 问题 */
     record Case(String label, String question) {}
@@ -40,8 +51,28 @@ public class MultiAgentCompareTest {
         long memoryId = 1000;
         for (Case c : CASES) {
             // 每条路径用独立 memoryId，避免两路串记忆
-            runAndPrint(c, "拆分前(全挂Agent)", xiaozhiAgent.chat(memoryId++, c.question()));
+            runAndPrint(c, "拆分前(全挂Agent)", preSplit(memoryId++, c.question()));
             runAndPrint(c, "拆分后(ChatService)", chatService.chat(memoryId++, c.question()));
+        }
+    }
+
+    /** 拆分前路径：和 ChatService 里的 chatWithRag 一样，系统提示词 + 检索增强 + 记忆，全能力 Agent 一把梭 */
+    private Flux<String> preSplit(Long memoryId, String question) {
+        return xiaozhiAgent.prompt()
+                .system(systemPrompt())
+                .user(ragService.augment(question))
+                .advisors(advisor -> advisor.param(ChatMemory.CONVERSATION_ID, String.valueOf(memoryId)))
+                .stream()
+                .content();
+    }
+
+    /** 读系统提示词文件，并把日期占位符换成今天的日期 */
+    private static String systemPrompt() {
+        try (InputStream inputStream = new ClassPathResource("zhaozhi-prompt-template.txt").getInputStream()) {
+            return new String(inputStream.readAllBytes(), StandardCharsets.UTF_8)
+                    .replace("{{current_date}}", LocalDate.now().toString());
+        } catch (IOException e) {
+            throw new UncheckedIOException("读取提示词失败", e);
         }
     }
 

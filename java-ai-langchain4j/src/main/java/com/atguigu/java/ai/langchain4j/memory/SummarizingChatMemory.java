@@ -1,20 +1,19 @@
 package com.atguigu.java.ai.langchain4j.memory;
 
-import dev.langchain4j.data.message.AiMessage;
-import dev.langchain4j.data.message.ChatMessage;
-import dev.langchain4j.data.message.SystemMessage;
-import dev.langchain4j.data.message.ToolExecutionResultMessage;
-import dev.langchain4j.data.message.UserMessage;
-import dev.langchain4j.memory.ChatMemory;
-import dev.langchain4j.model.chat.ChatModel;
-import dev.langchain4j.model.chat.request.ChatRequest;
-import dev.langchain4j.model.chat.response.ChatResponse;
-import dev.langchain4j.store.memory.chat.ChatMemoryStore;
+import com.atguigu.java.ai.langchain4j.store.MongoChatMemoryStore;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.ai.chat.memory.ChatMemory;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.SystemMessage;
+import org.springframework.ai.chat.messages.ToolResponseMessage;
+import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.prompt.Prompt;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
 
 /**
  * 带 LLM 摘要压缩的会话记忆：消息超过窗口时，把较早的一批对话压成一条摘要，
@@ -36,108 +35,77 @@ public class SummarizingChatMemory implements ChatMemory {
     /** 单条工具结果压缩进摘要前保留的最大字数 */
     private static final int TOOL_RESULT_MAX_CHARS = 300;
 
-    private final Object id;
     private final ChatModel chatModel;
-    private final ChatMemoryStore store;
+    private final MongoChatMemoryStore store;
     private final int maxMessages;
     private final int keepRecentMessages;
 
-    public SummarizingChatMemory(Object id,
-                                 ChatModel chatModel,
-                                 ChatMemoryStore store,
+    public SummarizingChatMemory(ChatModel chatModel,
+                                 MongoChatMemoryStore store,
                                  int maxMessages,
                                  int keepRecentMessages) {
-        this.id = id;
         this.chatModel = chatModel;
         this.store = store;
         this.maxMessages = maxMessages;
         this.keepRecentMessages = keepRecentMessages;
     }
 
-    @Override
-    public Object id() {
-        return id;
-    }
-
     /**
-     * 追加一条消息；超过窗口上限时先压缩较早消息，再把压缩结果和最近消息一起写回存储。
+     * 追加消息；超过窗口上限时先压缩较早消息，再把压缩结果和最近消息一起写回存储。
      */
     @Override
-    public void add(ChatMessage message) {
-        List<ChatMessage> messages = new ArrayList<>(store.getMessages(id));
-        messages.add(message);
-        if (messages.size() > maxMessages) {
-            messages = compress(messages);
+    public void add(String conversationId, List<Message> messages) {
+        List<Message> merged = new ArrayList<>(store.getMessages(conversationId));
+        merged.addAll(messages);
+        if (merged.size() > maxMessages) {
+            merged = compress(conversationId, merged);
         }
-        store.updateMessages(id, messages);
+        store.updateMessages(conversationId, merged);
     }
 
     @Override
-    public List<ChatMessage> messages() {
-        return store.getMessages(id);
-    }
-
-    /**
-     * 流式 Agent 会走异步写入：逐条落到 add，保证超窗压缩逻辑和同步调用一致。
-     */
-    @Override
-    public CompletableFuture<Void> addAsync(List<ChatMessage> messages) {
-        return CompletableFuture.runAsync(() -> messages.forEach(this::add));
+    public List<Message> get(String conversationId) {
+        return store.getMessages(conversationId);
     }
 
     @Override
-    public CompletableFuture<List<ChatMessage>> messagesAsync() {
-        return CompletableFuture.supplyAsync(this::messages);
-    }
-
-    @Override
-    public CompletableFuture<Void> setAsync(List<ChatMessage> messages) {
-        return CompletableFuture.runAsync(() -> {
-            List<ChatMessage> copy = new ArrayList<>(messages);
-            store.updateMessages(id, copy.size() > maxMessages ? compress(copy) : copy);
-        });
-    }
-
-    @Override
-    public void clear() {
-        store.deleteMessages(id);
+    public void clear(String conversationId) {
+        store.deleteMessages(conversationId);
     }
 
     /**
      * 保留最近消息，把更早的消息交给大模型压缩成一条摘要；压缩失败时降级为直接丢弃最旧消息。
      */
-    private List<ChatMessage> compress(List<ChatMessage> messages) {
+    private List<Message> compress(String conversationId, List<Message> messages) {
         // 1. 切分点：最后 keepRecentMessages 条原样保留，更早的进入摘要
         int split = moveSplitBeforeToolResults(messages, messages.size() - keepRecentMessages);
         if (split <= 0) {
             return dropOldest(messages);
         }
-        List<ChatMessage> oldMessages = messages.subList(0, split);
-        List<ChatMessage> recentMessages = messages.subList(split, messages.size());
+        List<Message> oldMessages = messages.subList(0, split);
+        List<Message> recentMessages = messages.subList(split, messages.size());
 
         // 2. 压缩：旧摘要和旧消息一起交给非流式模型，生成新的摘要
         long start = System.currentTimeMillis();
         try {
-            ChatResponse response = chatModel.chat(ChatRequest.builder()
-                    .messages(
-                            SystemMessage.from(SUMMARY_PROMPT),
-                            UserMessage.from(buildTranscript(oldMessages)))
-                    .build());
-            String summary = response.aiMessage().text();
+            ChatResponse response = chatModel.call(new Prompt(List.of(
+                    new SystemMessage(SUMMARY_PROMPT),
+                    new UserMessage(buildTranscript(oldMessages)))));
+            String summary = response.getResult().getOutput().getText();
             if (summary == null || summary.isBlank()) {
                 throw new IllegalStateException("摘要结果为空");
             }
 
             // 3. 重组：摘要放在第一条，后面接最近消息，再整体持久化
-            List<ChatMessage> compressed = new ArrayList<>();
-            compressed.add(SystemMessage.from(SUMMARY_PREFIX + summary.trim()));
+            List<Message> compressed = new ArrayList<>();
+            compressed.add(new SystemMessage(SUMMARY_PREFIX + summary.trim()));
             compressed.addAll(recentMessages);
-            log.info("记忆摘要触发：memoryId={}，压缩 {} 条为摘要，保留最近 {} 条，耗时 {}ms",
-                    id, split, recentMessages.size(), System.currentTimeMillis() - start);
+            log.info("记忆摘要触发：conversationId={}，压缩 {} 条为摘要，保留最近 {} 条，耗时 {}ms",
+                    conversationId, split, recentMessages.size(), System.currentTimeMillis() - start);
             return compressed;
         } catch (Exception e) {
             // 摘要失败不能影响正常对话：退化为窗口丢弃，旧摘要仍保留
-            log.warn("记忆摘要失败，降级丢弃最旧消息，memoryId={}", id, e);
+            log.warn("记忆摘要失败，降级丢弃最旧消息，conversationId={}", conversationId, e);
             return dropOldest(messages);
         }
     }
@@ -145,9 +113,9 @@ public class SummarizingChatMemory implements ChatMemory {
     /**
      * 把切分点往前移到工具调用之前，避免把一次工具调用和它的结果拆到摘要两侧。
      */
-    private int moveSplitBeforeToolResults(List<ChatMessage> messages, int split) {
+    private int moveSplitBeforeToolResults(List<Message> messages, int split) {
         while (split > 0 && split < messages.size()
-                && messages.get(split) instanceof ToolExecutionResultMessage) {
+                && messages.get(split) instanceof ToolResponseMessage) {
             split--;
         }
         return split;
@@ -156,9 +124,9 @@ public class SummarizingChatMemory implements ChatMemory {
     /**
      * 摘要失败时的兜底：保留旧摘要和最近消息，直接丢掉更早的普通消息。
      */
-    private List<ChatMessage> dropOldest(List<ChatMessage> messages) {
+    private List<Message> dropOldest(List<Message> messages) {
         int from = moveSplitBeforeToolResults(messages, Math.max(0, messages.size() - keepRecentMessages));
-        List<ChatMessage> window = new ArrayList<>();
+        List<Message> window = new ArrayList<>();
         if (!messages.isEmpty() && isSummary(messages.get(0))) {
             window.add(messages.get(0));
             from = Math.max(from, 1);
@@ -170,29 +138,29 @@ public class SummarizingChatMemory implements ChatMemory {
     /**
      * 把待压缩消息拼成纯文本，交给摘要模型；旧摘要单独标出来，方便模型接续压缩。
      */
-    private String buildTranscript(List<ChatMessage> messages) {
+    private String buildTranscript(List<Message> messages) {
         StringBuilder transcript = new StringBuilder();
-        for (ChatMessage message : messages) {
+        for (Message message : messages) {
             if (message instanceof SystemMessage systemMessage && isSummary(systemMessage)) {
                 transcript.append("已有摘要：")
-                        .append(systemMessage.text().substring(SUMMARY_PREFIX.length()))
+                        .append(systemMessage.getText().substring(SUMMARY_PREFIX.length()))
                         .append('\n');
             } else if (message instanceof UserMessage userMessage) {
-                transcript.append("用户：").append(userMessage.singleText()).append('\n');
-            } else if (message instanceof AiMessage aiMessage) {
-                if (aiMessage.text() != null && !aiMessage.text().isBlank()) {
-                    transcript.append("助手：").append(aiMessage.text()).append('\n');
+                transcript.append("用户：").append(userMessage.getText()).append('\n');
+            } else if (message instanceof AssistantMessage assistantMessage) {
+                if (assistantMessage.getText() != null && !assistantMessage.getText().isBlank()) {
+                    transcript.append("助手：").append(assistantMessage.getText()).append('\n');
                 }
-            } else if (message instanceof ToolExecutionResultMessage toolResult) {
-                transcript.append("工具结果：").append(abbreviate(toolResult.text())).append('\n');
+            } else if (message instanceof ToolResponseMessage toolResult) {
+                transcript.append("工具结果：").append(abbreviate(toolResult.getText())).append('\n');
             }
         }
         return transcript.toString();
     }
 
-    private static boolean isSummary(ChatMessage message) {
+    private static boolean isSummary(Message message) {
         return message instanceof SystemMessage systemMessage
-                && systemMessage.text().startsWith(SUMMARY_PREFIX);
+                && systemMessage.getText().startsWith(SUMMARY_PREFIX);
     }
 
     private static String abbreviate(String text) {

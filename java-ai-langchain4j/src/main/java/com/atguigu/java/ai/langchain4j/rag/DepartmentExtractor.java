@@ -1,11 +1,11 @@
 package com.atguigu.java.ai.langchain4j.rag;
 
-import dev.langchain4j.data.message.UserMessage;
-import dev.langchain4j.model.chat.ChatModel;
-import dev.langchain4j.model.chat.request.ChatRequest;
-import dev.langchain4j.model.chat.response.ChatResponse;
-import dev.langchain4j.store.embedding.filter.Filter;
-import dev.langchain4j.store.embedding.filter.MetadataFilterBuilder;
+import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.vectorstore.filter.Filter;
+import org.springframework.ai.vectorstore.filter.FilterExpressionBuilder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -22,24 +22,23 @@ public class DepartmentExtractor {
     /**
      * 把用户问题转成科室过滤条件：命中科室就只在该科室片段里检索，识别不出返回 null 走全库。
      */
-    public Filter departmentFilter(String question) {
+    public Filter.Expression departmentFilter(String question) {
         // 调大模型抠科室名
         String department = extract(question);
         if (department == null || department.isEmpty()) {
             return null;
         }
         // 命中科室：按 department 元数据过滤，只检索该科室的片段
-        return MetadataFilterBuilder.metadataKey("department").isEqualTo(department);
+        return new FilterExpressionBuilder().eq("department", department).build();
     }
 
     /**
      * 调大模型从问题里抠科室名，抠不出返回 null。
      */
     private String extract(String question) {
-        ChatResponse response = chatModel.chat(ChatRequest.builder()
-                .messages(new UserMessage("从这句话里提取科室名称，只回答科室名，没有科室就回答\"无\"：" + question))
-                .build());
-        String answer = response.aiMessage().text().trim();
+        ChatResponse response = chatModel.call(new Prompt(new UserMessage(
+                "从这句话里提取科室名称，只回答科室名，没有科室就回答\"无\"：" + question)));
+        String answer = response.getResult().getOutput().getText().trim();
         if (answer.isEmpty() || "无".equals(answer) || "没有".equals(answer)) {
             return null;
         }

@@ -1,13 +1,8 @@
 package com.atguigu.java.ai.langchain4j;
 
-import dev.langchain4j.data.message.UserMessage;
-import dev.langchain4j.rag.AugmentationRequest;
-import dev.langchain4j.rag.AugmentationResult;
-import dev.langchain4j.rag.RetrievalAugmentor;
-import dev.langchain4j.rag.content.retriever.ContentRetriever;
-import dev.langchain4j.rag.query.Metadata;
-import dev.langchain4j.rag.query.Query;
+import com.atguigu.java.ai.langchain4j.rag.RagService;
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.document.Document;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
@@ -25,10 +20,7 @@ import java.util.function.Function;
 public class RagBaselineTest {
 
     @Autowired
-    private ContentRetriever contentRetriever;
-
-    @Autowired
-    private RetrievalAugmentor retrievalAugmentor;
+    private RagService ragService;
 
     /** 题型：决定该用哪种判据计算，前三种算命中排名，后两种算拦截是否成功 */
     enum CaseType {
@@ -224,20 +216,17 @@ public class RagBaselineTest {
         }
     }
 
-    /** 初筛：只走检索器，返回片段文本 */
+    /** 初筛：只走检索，不重排，返回片段文本 */
     private List<String> retrieveTexts(String question) {
-        return contentRetriever.retrieve(Query.from(question)).stream()
-                .map(content -> content.textSegment().text())
+        return ragService.retrieve(question).stream()
+                .map(Document::getText)
                 .toList();
     }
 
     /** 完整管线：检索 + 重排，返回最终注入模型的片段文本 */
     private List<String> augmentTexts(String question) {
-        UserMessage userMessage = UserMessage.from(question);
-        AugmentationRequest request = new AugmentationRequest(userMessage, Metadata.from(userMessage, null, null));
-        AugmentationResult result = retrievalAugmentor.augment(request);
-        return result.contents().stream()
-                .map(content -> content.textSegment().text())
+        return ragService.rerank(question, ragService.retrieve(question)).stream()
+                .map(Document::getText)
                 .toList();
     }
 }

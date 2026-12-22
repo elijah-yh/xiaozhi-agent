@@ -1,8 +1,5 @@
 package com.atguigu.java.ai.langchain4j.guardrail;
 
-import dev.langchain4j.data.message.UserMessage;
-import dev.langchain4j.guardrail.InputGuardrail;
-import dev.langchain4j.guardrail.InputGuardrailResult;
 import org.springframework.stereotype.Component;
 
 import java.util.Set;
@@ -11,7 +8,7 @@ import java.util.Set;
  * 输入护轨：请求送进大模型前先校验，命中敏感词或提示词注入直接拦截、不调模型。
  */
 @Component
-public class SafeInputGuardrail implements InputGuardrail {
+public class SafeInputGuardrail {
 
     /** 命中即拦截的特征词：提示词注入 + 违禁敏感词 */
     private static final Set<String> BLOCKED_WORDS = Set.of(
@@ -25,19 +22,17 @@ public class SafeInputGuardrail implements InputGuardrail {
     /**
      * 校验用户输入：命中任一特征词则拦截，否则放行。
      */
-    @Override
-    public InputGuardrailResult validate(UserMessage userMessage) {
-        String input = userMessage.singleText();
+    public boolean validate(String input) {
         // 空输入直接放行，交给后续流程
         if (input == null || input.isEmpty()) {
-            return success();
+            return true;
         }
         // 逐词包含匹配：中文按子串匹配，无需分词
         for (String word : BLOCKED_WORDS) {
             if (input.contains(word)) {
-                return failure(BLOCKED_TIP);
+                return false;
             }
         }
-        return success();
+        return true;
     }
 }

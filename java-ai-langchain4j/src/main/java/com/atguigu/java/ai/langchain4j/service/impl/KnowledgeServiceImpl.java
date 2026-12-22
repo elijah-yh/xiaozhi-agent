@@ -1,22 +1,22 @@
 package com.atguigu.java.ai.langchain4j.service.impl;
 
 import com.atguigu.java.ai.langchain4j.service.KnowledgeService;
-import dev.langchain4j.data.document.Document;
-import dev.langchain4j.data.document.Metadata;
-import dev.langchain4j.data.document.loader.FileSystemDocumentLoader;
-import dev.langchain4j.data.document.splitter.DocumentByParagraphSplitter;
-import dev.langchain4j.data.segment.TextSegment;
-import dev.langchain4j.model.embedding.EmbeddingModel;
-import dev.langchain4j.model.embedding.onnx.HuggingFaceTokenCountEstimator;
-import dev.langchain4j.store.embedding.EmbeddingStore;
-import dev.langchain4j.store.embedding.EmbeddingStoreIngestor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.ai.document.Document;
+import org.springframework.ai.transformer.splitter.TokenTextSplitter;
+import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Slf4j
 @Service
@@ -41,10 +41,7 @@ public class KnowledgeServiceImpl implements KnowledgeService {
             "妇产科.md");
 
     @Autowired
-    private EmbeddingStore<TextSegment> embeddingStore;
-
-    @Autowired
-    private EmbeddingModel embeddingModel;
+    private VectorStore vectorStore;
 
     /**
      * 把知识文档灌入向量库（RAG 的「备料」步骤）：读文件 → 切分 → 转向量 → 存库，之后 Agent 才能检索到。
@@ -67,24 +64,18 @@ public class KnowledgeServiceImpl implements KnowledgeService {
         }
 
         // 幂等：先清空向量库旧数据，再全量重灌，重复上传不会累积出重复向量
-        embeddingStore.removeAll();
+        // 按过滤表达式删除：所有带 source 元数据的切片都会被清掉（Milvus 不支持空条件，用 != '' 表达「全删」）
+        vectorStore.delete("source != ''");
 
-        // 自定义文档分割器：按段落切，每片不超过 300 token，重叠 30 token 保证连贯
-        // 注意：重叠只在段落超长需二次切时生效；段落总长小于上限时不会有重叠
-        // 第三个参数是「尺子」：HuggingFace 用公开 BERT 词表按 token 计数，属通用口径——不绑定模型厂商、免 apiKey、离线可用，量出的是近似值；
-        // 不传第三参则退化为按字符数；若要精确对口某模型族，可换对应 estimator（如 QwenTokenCountEstimator，已在 dashscope 依赖中）
-        DocumentByParagraphSplitter documentSplitter = new DocumentByParagraphSplitter(
-                300,
-                30,
-                new HuggingFaceTokenCountEstimator()); // token 分词器：按 token 计算
-        // Ingestor 内部自动完成：切分片段 → 调 embeddingModel 转向量 → 写入 embeddingStore，
+        // 自定义文档分割器：按 token 切分，每片不超过 300 token
+        // 尺子是 jtokkit 的 CL100K 词表，按 token 计数，属通用口径——不绑定模型厂商、免 apiKey、离线可用，量出的是近似值
+        // 注意：TokenTextSplitter 没有重叠参数，切出来的片段之间不保留重叠（原段落切分器的 30 token 重叠随之取消）
+        TokenTextSplitter documentSplitter = TokenTextSplitter.builder()
+                .withChunkSize(300)
+                .build();
+        // 切分片段后由 VectorStore 自动调 embeddingModel 转向量并写入向量库，
         // 这就是 RAG「知识入库」的完整动作，不需要我们手动切片
-        EmbeddingStoreIngestor.builder()
-                .embeddingStore(embeddingStore)
-                .embeddingModel(embeddingModel)
-                .documentSplitter(documentSplitter)
-                .build()
-                .ingest(documents);
+        vectorStore.add(documentSplitter.apply(documents));
 
         log.info("知识库上传完成，耗时={}ms", System.currentTimeMillis() - start);
     }
@@ -94,15 +85,20 @@ public class KnowledgeServiceImpl implements KnowledgeService {
      * 元数据会随切分继承到每个片段上，供检索时按来源/科室过滤与溯源。
      */
     private Document loadWithMetadata(String path) {
-        Document document = FileSystemDocumentLoader.loadDocument(path);
+        String text;
+        try {
+            text = Files.readString(Path.of(path), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new UncheckedIOException("读取知识库文档失败：" + path, e);
+        }
         String fileName = Path.of(path).getFileName().toString();
-        Metadata metadata = document.metadata().copy()
-                .put("source", fileName);
+        Map<String, Object> metadata = new HashMap<>();
+        metadata.put("source", fileName);
         String department = extractDepartment(fileName);
         if (department != null) {
             metadata.put("department", department);
         }
-        return Document.from(document.text(), metadata);
+        return new Document(text, metadata);
     }
 
     /**

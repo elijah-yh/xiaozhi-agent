@@ -4,40 +4,6 @@ server:
 
 # ===================== 阿里百炼平台 =====================
 # 密钥已抽到 application-local.yml（本机专用，勿提交），这里用环境变量占位
-langchain4j:
-  community:
-    dashscope:
-      # 非流式对话模型（检索前抠科室等内部调用）
-      chat-model:
-        api-key: ${DASHSCOPE_API_KEY:}
-        model-name: qwen-plus
-      # 流式对话模型
-      streaming-chat-model:
-        api-key: ${DASHSCOPE_API_KEY:}
-        model-name: qwen-plus
-      # 通用文本向量模型（RAG）
-      embedding-model:
-        api-key: ${DASHSCOPE_API_KEY:}
-        model-name: text-embedding-v3
-      # 重排序模型（RAG 精排，初筛后二次打分排序）
-      scoring-model:
-        api-key: ${DASHSCOPE_API_KEY:}
-        model-name: gte-rerank-v2
-
-# ===================== 向量库切换 =====================
-# 默认走 Milvus（Zilliz Cloud）；要切回 Pinecone 时设置 VECTOR_STORE_PROVIDER=pinecone
-vector-store:
-  provider: ${VECTOR_STORE_PROVIDER:milvus}
-
-# ===================== Zilliz Cloud / Milvus =====================
-# Token 只从环境变量读取；集群地址、库名、collection 和 Pinecone 的 index/namespace 一样固定写在代码里
-milvus:
-  token: ${ZILLIZ_TOKEN:}
-
-# ===================== Pinecone 向量库（可选） =====================
-pinecone:
-  api-key: ${PINECONE_API_KEY:}
-
 # ===================== 智谱 BigModel（MCP 联网搜索） =====================
 zhipu:
   mcp:
@@ -45,6 +11,46 @@ zhipu:
 
 # ===================== MongoDB 连接配置 =====================
 spring:
+  ai:
+    dashscope:
+      api-key: ${DASHSCOPE_API_KEY:}
+      # 非流式对话模型（检索前抠科室、意图分类、记忆摘要等内部调用）
+      chat:
+        options:
+          model: qwen-plus
+      # 通用文本向量模型（RAG）
+      embedding:
+        options:
+          model: text-embedding-v3
+      # 重排序模型（RAG 精排，初筛后二次打分排序）
+      rerank:
+        options:
+          model: gte-rerank-v2
+          top-n: 3
+          return-documents: true
+    # ===================== Zilliz Cloud / Milvus =====================
+    # Token 只从环境变量读取；集群地址、库名、collection 固定写在这里
+    # secure=true 时 starter 才会应用 uri/token，否则只认 host/port（1.1.2 自动配置的实际行为）
+    vectorstore:
+      milvus:
+        client:
+          uri: https://in03-84be745d003639a.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
+          secure: true
+          token: ${ZILLIZ_TOKEN:}
+        database-name: default
+        collection-name: xiaozhi_knowledge
+        embedding-dimension: 1024
+        index-type: AUTOINDEX
+        metric-type: COSINE
+        initialize-schema: true
+    # ===================== 智谱 MCP（联网搜索） =====================
+    # 客户端由 starter 按这里的连接自动创建，鉴权头在 McpConfig 的请求定制器里加
+    mcp:
+      client:
+        streamable-http:
+          connections:
+            zhipu-web-search:
+              url: https://open.bigmodel.cn/api/mcp/web_search/mcp
   profiles:
     active: local   # 默认激活 local，读 application-local.yml 里的真实密钥
   data:
