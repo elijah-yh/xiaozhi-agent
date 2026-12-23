@@ -9,12 +9,18 @@ import dev.langchain4j.store.embedding.filter.MetadataFilterBuilder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
+
 /**
- * 科室提取器：检索前用大模型从用户问题里识别科室，转成向量库的元数据过滤条件；
+ * 科室提取器：检索前从用户问题里识别科室，转成向量库的元数据过滤条件；
  * 识别不出科室则返回 null，表示不过滤、走全库检索。
  */
 @Component
 public class DepartmentExtractor {
+
+    // 知识库固定的 9 个科室名（与科室文档名一致）
+    private static final List<String> DEPARTMENTS = List.of(
+            "神经内科", "心内科", "呼吸内科", "消化内科", "骨科", "儿科", "眼科", "皮肤科", "妇产科");
 
     @Autowired
     private ChatModel chatModel;
@@ -24,7 +30,15 @@ public class DepartmentExtractor {
      */
     public Filter departmentFilter(String question) {
         // 调大模型抠科室名
-        String department = extract(question);
+        // String department = extract(question);
+        // 改用固定科室名单匹配：问题里出现哪个科室名就按哪个过滤
+        String department = null;
+        for (String dept : DEPARTMENTS) {
+            if (question.contains(dept)) {
+                department = dept;
+                break;
+            }
+        }
         if (department == null || department.isEmpty()) {
             return null;
         }
