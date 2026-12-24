@@ -30,7 +30,7 @@ spring:
           return-documents: true
     # ===================== Zilliz Cloud / Milvus =====================
     # Token 只从环境变量读取；集群地址、库名、collection 固定写在这里
-    # secure=true 时 starter 才会应用 uri/token，否则只认 host/port（1.1.2 自动配置的实际行为）
+    # secure=true 时 starter 才会应用 uri/token，否则只认 host/port（2.1.1 自动配置仍如此）
     vectorstore:
       milvus:
         client:

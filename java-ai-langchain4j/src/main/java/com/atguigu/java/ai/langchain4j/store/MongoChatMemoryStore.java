@@ -2,9 +2,9 @@ package com.atguigu.java.ai.langchain4j.store;
 
 import com.atguigu.java.ai.langchain4j.bean.ChatMessages;
 import com.atguigu.java.ai.langchain4j.memory.MessageRecord;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.MessageType;
@@ -84,7 +84,7 @@ public class MongoChatMemoryStore {
         }
         try {
             return objectMapper.writeValueAsString(records);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("会话记忆序列化失败", e);
         }
     }
@@ -99,7 +99,7 @@ public class MongoChatMemoryStore {
             })) {
                 messages.add(toMessage(record));
             }
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new IllegalStateException("会话记忆反序列化失败", e);
         }
         return messages;
