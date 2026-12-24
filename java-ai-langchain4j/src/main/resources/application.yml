@@ -37,12 +37,18 @@ spring:
           uri: https://in03-84be745d003639a.serverless.ali-cn-hangzhou.cloud.zilliz.com.cn
           secure: true
           token: ${ZILLIZ_TOKEN:}
-        database-name: default
+        # 真实库名由 milvus 托管平台随机生成，控制台显示的 default 是别名不能填
+        database-name: db_84be745d003639a
         collection-name: xiaozhi_knowledge
         embedding-dimension: 1024
         index-type: AUTOINDEX
         metric-type: COSINE
         initialize-schema: true
+        # 字段名对齐已存在的 xiaozhi_knowledge（LangChain4j 版导入的数据），否则读写会报字段不存在
+        id-field-name: id
+        content-field-name: text
+        metadata-field-name: metadata
+        embedding-field-name: vector
     # ===================== 智谱 MCP（联网搜索） =====================
     # 客户端由 starter 按这里的连接自动创建，鉴权头在 McpConfig 的请求定制器里加
     mcp:
@@ -50,7 +56,8 @@ spring:
         streamable-http:
           connections:
             zhipu-web-search:
-              url: https://open.bigmodel.cn/api/mcp/web_search/mcp
+              url: https://open.bigmodel.cn/api/mcp/web_search/
+              endpoint: mcp
   profiles:
     active: local   # 默认激活 local，读 application-local.yml 里的真实密钥
   data:
