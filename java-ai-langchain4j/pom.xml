@@ -60,6 +60,11 @@
             <groupId>dev.langchain4j</groupId>
             <artifactId>langchain4j-embeddings</artifactId>
         </dependency>
+        <!-- Apache Tika 文档解析（PDF、Word、Excel、PPT），版本由 langchain4j-bom 管理 -->
+        <dependency>
+            <groupId>dev.langchain4j</groupId>
+            <artifactId>langchain4j-document-parser-apache-tika</artifactId>
+        </dependency>
 
         <!-- MongoDB（聊天记忆持久化） -->
         <dependency>

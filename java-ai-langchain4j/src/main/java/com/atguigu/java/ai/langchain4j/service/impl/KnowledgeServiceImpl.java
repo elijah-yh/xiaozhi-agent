@@ -1,9 +1,12 @@
 package com.atguigu.java.ai.langchain4j.service.impl;
 
+import com.atguigu.java.ai.langchain4j.rag.ImageTextExtractor;
 import com.atguigu.java.ai.langchain4j.service.KnowledgeService;
 import dev.langchain4j.data.document.Document;
 import dev.langchain4j.data.document.Metadata;
 import dev.langchain4j.data.document.loader.FileSystemDocumentLoader;
+import dev.langchain4j.data.document.parser.TextDocumentParser;
+import dev.langchain4j.data.document.parser.apache.tika.ApacheTikaDocumentParser;
 import dev.langchain4j.data.document.splitter.DocumentByParagraphSplitter;
 import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.model.embedding.EmbeddingModel;
@@ -17,6 +20,8 @@ import org.springframework.stereotype.Service;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 @Slf4j
 @Service
@@ -26,7 +31,7 @@ public class KnowledgeServiceImpl implements KnowledgeService {
     private static final String DEFAULT_DOC_DIR =
             "D:/ruanJianAnZhuang/IDEA/workspace/xiaozhi-agent/java-ai-langchain4j/knowledge";
 
-    /** 默认灌库文档：医院信息 + 科室信息 + 9 个科室，文件名「XX科.md」会自动带上 department 元数据 */
+    /** 默认灌库文档：医院信息 + 科室信息 + 9 个科室，文件名「XX科」会自动带上 department 元数据 */
     private static final List<String> DEFAULT_DOC_FILES = List.of(
             "医院信息.md",
             "科室信息.md",
@@ -38,7 +43,17 @@ public class KnowledgeServiceImpl implements KnowledgeService {
             "儿科.md",
             "眼科.md",
             "皮肤科.md",
-            "妇产科.md");
+            "妇产科.md",
+            "妇产科.pdf",
+            "眼科.docx",
+            "皮肤科.xlsx",
+            "儿科.png");
+
+    private static final Set<String> TEXT_EXTENSIONS = Set.of(".md", ".txt");
+    private static final Set<String> TIKA_EXTENSIONS = Set.of(
+            ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx");
+    private static final Set<String> IMAGE_EXTENSIONS = Set.of(
+            ".png", ".jpg", ".jpeg", ".bmp", ".webp");
 
     @Autowired
     private EmbeddingStore<TextSegment> embeddingStore;
@@ -46,12 +61,15 @@ public class KnowledgeServiceImpl implements KnowledgeService {
     @Autowired
     private EmbeddingModel embeddingModel;
 
+    @Autowired
+    private ImageTextExtractor imageTextExtractor;
+
     /**
      * 把知识文档灌入向量库（RAG 的「备料」步骤）：读文件 → 切分 → 转向量 → 存库，之后 Agent 才能检索到。
      */
     @Override
     public void upload(List<String> filePaths) {
-        // 没传路径就用默认的 11 份知识库文档
+        // 没传路径就用默认的知识库文档
         boolean useDefault = filePaths == null || filePaths.isEmpty();
         List<String> paths = useDefault
                 ? DEFAULT_DOC_FILES.stream().map(name -> DEFAULT_DOC_DIR + "/" + name).toList()
@@ -62,7 +80,7 @@ public class KnowledgeServiceImpl implements KnowledgeService {
         List<Document> documents = new ArrayList<>();
         for (String path : paths) {
             log.info("加载知识库文档：{}", path);
-            // 按路径把 md 文件读成 Document，并补上检索用的元数据（来源文件、所属科室）
+            // 按路径把各类文档统一解析成 Document，并补上检索用的元数据（来源文件、所属科室）
             documents.add(loadWithMetadata(path));
         }
 
@@ -90,12 +108,43 @@ public class KnowledgeServiceImpl implements KnowledgeService {
     }
 
     /**
-     * 加载文档并补检索元数据：source=来源文件名，department=所属科室（文件名「XX科.md」时提取）。
+     * 加载文档并补检索元数据：source=来源文件名，department=所属科室（文件名「XX科」时提取）。
      * 元数据会随切分继承到每个片段上，供检索时按来源/科室过滤与溯源。
      */
     private Document loadWithMetadata(String path) {
-        Document document = FileSystemDocumentLoader.loadDocument(path);
-        String fileName = Path.of(path).getFileName().toString();
+        Path filePath = Path.of(path);
+        String fileName = filePath.getFileName().toString();
+        String extension = extensionOf(fileName);
+
+        // 按扩展名选择解析器：纯文本沿用原加载器，办公文档走 Tika，图片走多模态模型提取文字
+        Document document;
+        if (TEXT_EXTENSIONS.contains(extension)) {
+            document = FileSystemDocumentLoader.loadDocument(path, new TextDocumentParser());
+        } else if (TIKA_EXTENSIONS.contains(extension)) {
+            try {
+                document = FileSystemDocumentLoader.loadDocument(path, new ApacheTikaDocumentParser());
+            } catch (RuntimeException e) {
+                throw new IllegalStateException("文档解析失败：" + fileName, e);
+            }
+        } else if (IMAGE_EXTENSIONS.contains(extension)) {
+            String text;
+            try {
+                text = imageTextExtractor.extractText(filePath);
+            } catch (RuntimeException e) {
+                throw new IllegalStateException("图片文字提取失败：" + fileName, e);
+            }
+            document = Document.from(text);
+        } else {
+            String type = extension.isEmpty() ? "无扩展名" : extension;
+            throw new IllegalArgumentException("不支持的文档类型：" + type
+                    + "，仅支持 .md/.txt/.pdf/.doc/.docx/.xls/.xlsx/.ppt/.pptx/.png/.jpg/.jpeg/.bmp/.webp");
+        }
+
+        // 解析结果为空时直接拒绝，避免把空文档灌进向量库污染检索
+        if (document.text() == null || document.text().isBlank()) {
+            throw new IllegalArgumentException("文档内容为空，无法入库：" + fileName);
+        }
+
         Metadata metadata = document.metadata().copy()
                 .put("source", fileName);
         String department = extractDepartment(fileName);
@@ -106,12 +155,22 @@ public class KnowledgeServiceImpl implements KnowledgeService {
     }
 
     /**
-     * 从文件名提取科室：约定科室文档命名为「XX科.md」，其余文档（医院信息、科室信息）无科室归属，返回 null。
+     * 从文件名提取科室：约定科室文档命名为「XX科.扩展名」，其余文档（医院信息、科室信息）无科室归属，返回 null。
      */
     private String extractDepartment(String fileName) {
-        if (fileName.endsWith("科.md")) {
-            return fileName.substring(0, fileName.length() - 3);
+        int dotIndex = fileName.lastIndexOf('.');
+        String baseName = dotIndex > 0 ? fileName.substring(0, dotIndex) : fileName;
+        if (baseName.endsWith("科")) {
+            return baseName;
         }
         return null;
+    }
+
+    /**
+     * 取文件名的小写扩展名（含点），无扩展名时返回空串。
+     */
+    private String extensionOf(String fileName) {
+        int dotIndex = fileName.lastIndexOf('.');
+        return dotIndex > 0 ? fileName.substring(dotIndex).toLowerCase(Locale.ROOT) : "";
     }
 }

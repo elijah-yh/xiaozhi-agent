@@ -24,6 +24,12 @@ langchain4j:
         api-key: ${DASHSCOPE_API_KEY:}
         model-name: gte-rerank-v2
 
+# ===================== 知识库文档解析 =====================
+# 图片走 Qwen-VL 多模态模型提取文字（复用上面的 DashScope 密钥）
+knowledge:
+  image:
+    model-name: ${KNOWLEDGE_IMAGE_MODEL:qwen-vl-ocr}
+
 # ===================== 向量库切换 =====================
 # 默认走 Milvus（Zilliz Cloud）；要切回 Pinecone 时设置 VECTOR_STORE_PROVIDER=pinecone
 vector-store:
