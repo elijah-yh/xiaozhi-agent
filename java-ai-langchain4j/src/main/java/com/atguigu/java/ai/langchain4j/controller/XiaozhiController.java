@@ -2,7 +2,6 @@ package com.atguigu.java.ai.langchain4j.controller;
 
 import com.atguigu.java.ai.langchain4j.bean.ChatForm;
 import com.atguigu.java.ai.langchain4j.service.ChatService;
-import com.atguigu.java.ai.langchain4j.store.MongoChatMemoryStore;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,9 +23,6 @@ public class XiaozhiController {
     @Autowired
     private ChatService chatService;
 
-    @Autowired
-    private MongoChatMemoryStore mongoChatMemoryStore;
-
     /**
      * 对话接口：前端把会话 ID 和问题发过来，转交对话编排，并把流式结果原样返回。
      * Controller 只做转发，意图分诊和 Agent 分派在 ChatService 里。
@@ -39,10 +35,11 @@ public class XiaozhiController {
         return chatService.chat(chatForm.getMemoryId(), chatForm.getMessage());
     }
 
+    /** 删除会话：同时清理聊天记忆和医生范围，避免新建会话继承旧范围。 */
     @Operation(summary = "删除会话记忆")
     @DeleteMapping("/memory/{memoryId}")
     public String deleteMemory(@PathVariable("memoryId") Long memoryId) {
-        mongoChatMemoryStore.deleteMessages(memoryId);
+        chatService.clearMemory(memoryId);
         return "删除成功";
     }
 }

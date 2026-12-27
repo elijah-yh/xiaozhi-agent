@@ -1,5 +1,6 @@
 package com.atguigu.java.ai.langchain4j.service.impl;
 
+import com.atguigu.java.ai.langchain4j.rag.DoctorRegistry;
 import com.atguigu.java.ai.langchain4j.rag.ImageTextExtractor;
 import com.atguigu.java.ai.langchain4j.service.KnowledgeService;
 import dev.langchain4j.data.document.Document;
@@ -31,7 +32,7 @@ public class KnowledgeServiceImpl implements KnowledgeService {
     private static final String DEFAULT_DOC_DIR =
             "D:/ruanJianAnZhuang/IDEA/workspace/xiaozhi-agent/java-ai-langchain4j/knowledge";
 
-    /** 默认灌库文档：医院信息 + 科室信息 + 9 个科室，文件名「XX科」会自动带上 department 元数据 */
+    /** 默认灌库文档：医院信息 + 科室信息 + 9 个科室 md + 4 份多格式示例（pdf/docx/xlsx/png）+ 5 位医生档案；科室文档自动带 department，医生档案自动带 doctor_id */
     private static final List<String> DEFAULT_DOC_FILES = List.of(
             "医院信息.md",
             "科室信息.md",
@@ -47,7 +48,12 @@ public class KnowledgeServiceImpl implements KnowledgeService {
             "妇产科.pdf",
             "眼科.docx",
             "皮肤科.xlsx",
-            "儿科.png");
+            "儿科.png",
+            "doctor/张建国.md",
+            "doctor/王振华.md",
+            "doctor/刘志强.md",
+            "doctor/陈国栋.md",
+            "doctor/杨海涛.md");
 
     private static final Set<String> TEXT_EXTENSIONS = Set.of(".md", ".txt");
     private static final Set<String> TIKA_EXTENSIONS = Set.of(
@@ -64,12 +70,15 @@ public class KnowledgeServiceImpl implements KnowledgeService {
     @Autowired
     private ImageTextExtractor imageTextExtractor;
 
+    @Autowired
+    private DoctorRegistry doctorRegistry;
+
     /**
      * 把知识文档灌入向量库（RAG 的「备料」步骤）：读文件 → 切分 → 转向量 → 存库，之后 Agent 才能检索到。
      */
     @Override
     public void upload(List<String> filePaths) {
-        // 没传路径就用默认的知识库文档
+        // 没传路径就用默认的知识库文档；默认列表里已经包含 doctor/ 下的五份医生档案
         boolean useDefault = filePaths == null || filePaths.isEmpty();
         List<String> paths = useDefault
                 ? DEFAULT_DOC_FILES.stream().map(name -> DEFAULT_DOC_DIR + "/" + name).toList()
@@ -108,8 +117,8 @@ public class KnowledgeServiceImpl implements KnowledgeService {
     }
 
     /**
-     * 加载文档并补检索元数据：source=来源文件名，department=所属科室（文件名「XX科」时提取）。
-     * 元数据会随切分继承到每个片段上，供检索时按来源/科室过滤与溯源。
+     * 加载文档并补检索元数据：source=来源文件名，department=所属科室，医生档案额外补 doc_type、doctor_id、doctor_name。
+     * 元数据会随切分继承到每个片段上，供检索时按来源/科室/医生过滤与溯源。
      */
     private Document loadWithMetadata(String path) {
         Path filePath = Path.of(path);
@@ -145,25 +154,59 @@ public class KnowledgeServiceImpl implements KnowledgeService {
             throw new IllegalArgumentException("文档内容为空，无法入库：" + fileName);
         }
 
+        // 所有文档都先带来源文件名，供回答时注明出处和按来源检索
         Metadata metadata = document.metadata().copy()
                 .put("source", fileName);
-        String department = extractDepartment(fileName);
-        if (department != null) {
-            metadata.put("department", department);
+        String baseName = baseNameOf(fileName);
+
+        // 医生档案放在 knowledge/doctor 目录：命中医生登记簿时补医生身份元数据，供医生链路按 doctor_id 过滤
+        // doc_type=doctor_profile 用来区分普通科室文档和医生档案，避免检索医生信息时把科室介绍也混进来
+        DoctorRegistry.Doctor doctor = findDoctor(path, baseName);
+        if (doctor != null) {
+            metadata.put("doc_type", "doctor_profile"); // 检索时固定按这个类型过滤
+            metadata.put("doctor_id", doctor.id()); // 如 D001，检索时按本轮医生范围过滤
+            metadata.put("doctor_name", doctor.name()); // 如 张建国，拼进提示词方便模型区分医生
+            metadata.put("department", doctor.department()); // 如 神经内科，回答和溯源时展示
+        } else {
+            // 普通科室文档：文件名以“科”结尾时提取科室，如 神经内科.md 提取出 神经内科
+            String department = extractDepartment(baseName);
+            if (department != null) {
+                metadata.put("department", department);
+            }
         }
+        // 返回新的 Document 时带上 metadata，后续切分出的每个片段都会继承这些元数据
         return Document.from(document.text(), metadata);
+    }
+
+    /**
+     * 从文件路径和文件名识别医生档案：只认 knowledge/doctor 目录下且命中医生登记簿的文件。
+     * 例如 knowledge/doctor/张建国.md 会命中 DoctorRegistry 里的张建国；普通科室文档返回 null。
+     */
+    private DoctorRegistry.Doctor findDoctor(String path, String baseName) {
+        // 统一把 Windows 反斜杠换成斜杠，避免路径格式不同导致目录判断失败
+        String normalizedPath = path.replace('\\', '/');
+        if (!normalizedPath.contains("/doctor/")) {
+            return null;
+        }
+        return doctorRegistry.findByName(baseName);
     }
 
     /**
      * 从文件名提取科室：约定科室文档命名为「XX科.扩展名」，其余文档（医院信息、科室信息）无科室归属，返回 null。
      */
-    private String extractDepartment(String fileName) {
-        int dotIndex = fileName.lastIndexOf('.');
-        String baseName = dotIndex > 0 ? fileName.substring(0, dotIndex) : fileName;
+    private String extractDepartment(String baseName) {
         if (baseName.endsWith("科")) {
             return baseName;
         }
         return null;
+    }
+
+    /**
+     * 去掉文件扩展名，返回文件名主体。
+     */
+    private String baseNameOf(String fileName) {
+        int dotIndex = fileName.lastIndexOf('.');
+        return dotIndex > 0 ? fileName.substring(0, dotIndex) : fileName;
     }
 
     /**

@@ -1,11 +1,13 @@
 package com.atguigu.java.ai.langchain4j.service;
 
 import com.atguigu.java.ai.langchain4j.assistant.AppointmentAgent;
+import com.atguigu.java.ai.langchain4j.assistant.DoctorAgent;
 import com.atguigu.java.ai.langchain4j.assistant.MedicalConsultAgent;
 import com.atguigu.java.ai.langchain4j.assistant.XiaozhiAgent;
 import com.atguigu.java.ai.langchain4j.guardrail.SafeInputGuardrail;
 import com.atguigu.java.ai.langchain4j.router.IntentRouter;
 import com.atguigu.java.ai.langchain4j.router.IntentType;
+import com.atguigu.java.ai.langchain4j.store.MongoChatMemoryStore;
 import dev.langchain4j.data.message.UserMessage;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,7 +34,16 @@ public class ChatService {
     private XiaozhiAgent xiaozhiAgent;
 
     @Autowired
+    private DoctorAgent doctorAgent;
+
+    @Autowired
+    private DoctorScopeService doctorScopeService;
+
+    @Autowired
     private SafeInputGuardrail safeInputGuardrail;
+
+    @Autowired
+    private MongoChatMemoryStore mongoChatMemoryStore;
 
     /**
      * 接收一轮用户输入，先过输入护轨，再按意图分派给对应的 Agent，并把流式结果原样返回。
@@ -54,12 +65,31 @@ public class ChatService {
         }
         log.info("意图路由：memoryId={}, intent={}", memoryId, intent);
 
-        // 3. 分派：医学咨询只走知识库，预约挂号只走挂号工具，其余交给全能力 Agent 兜底（保留联网搜索等）
+        // 3. 分派：医学咨询走知识库，预约挂号走挂号工具，医生信息先确定医生范围再检索医生档案，其余交给全能力 Agent 兜底
         // 4. 透传：Flux 原样返回，用户看到的是边生成边推送的流式回答
         return switch (intent) {
             case MEDICAL_CONSULT -> medicalConsultAgent.chat(memoryId, message);
             case APPOINTMENT -> appointmentAgent.chat(memoryId, message);
+            case DOCTOR_INFO -> {
+                // 先确定本轮查询哪些医生
+                DoctorScopeService.DoctorScopeResult scope = doctorScopeService.resolve(memoryId, message);
+                // 没有医生范围时直接反问，不检索也不调模型
+                if (scope.needClarify()) {
+                    log.info("医生信息咨询缺少医生范围，直接反问，memoryId={}", memoryId);
+                    yield Flux.just(scope.message());
+                }
+                // 有范围才进入医生 Agent；范围不通过参数传，由 DoctorAgentConfig.buildDoctorFilter 按 memoryId 反查 MongoDB 获取
+                yield doctorAgent.chat(memoryId, message);
+            }
             default -> xiaozhiAgent.chat(memoryId, message);
         };
+    }
+
+    /**
+     * 清理会话：删除聊天记忆和医生范围，避免新建会话继承旧范围。
+     */
+    public void clearMemory(Long memoryId) {
+        mongoChatMemoryStore.deleteMessages(memoryId);
+        doctorScopeService.clear(memoryId);
     }
 }
