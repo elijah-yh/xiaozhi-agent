@@ -36,7 +36,7 @@ public class DoctorScopeService {
      * 解析本轮医生范围；没有范围时返回反问结果，由调用方直接回复。
      */
     public DoctorScopeResult resolve(Long memoryId, String message) {
-        // 当前点名了医生，直接覆盖旧范围
+        // 解析本轮提到的医生
         DoctorRegistry.MentionResult mention = doctorRegistry.findMentioned(message);
         if (mention.hasAmbiguousSurname()) {
             // 同姓医生不止一位，先反问具体是哪位，不猜

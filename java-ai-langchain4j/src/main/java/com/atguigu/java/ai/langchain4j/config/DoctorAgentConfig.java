@@ -15,6 +15,7 @@ import dev.langchain4j.store.embedding.EmbeddingStore;
 import dev.langchain4j.store.embedding.filter.Filter;
 import dev.langchain4j.store.embedding.filter.MetadataFilterBuilder;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -54,7 +55,9 @@ public class DoctorAgentConfig {
      * 医生专用 RAG 管线：独立于 retrievalAugmentorXiaozhi，检索 → 重排 → 注入来源和医生信息。
      */
     @Bean
-    RetrievalAugmentor retrievalAugmentorDoctor(ContentRetriever contentRetrieverDoctor, ScoringModel scoringModel) {
+    RetrievalAugmentor retrievalAugmentorDoctor(
+            @Qualifier("contentRetrieverDoctor") ContentRetriever contentRetrieverDoctor,
+            ScoringModel scoringModel) {
         return DefaultRetrievalAugmentor.builder()
                 // 先用医生检索器初筛
                 .contentRetriever(contentRetrieverDoctor)

@@ -17,6 +17,7 @@ import dev.langchain4j.rag.content.retriever.ContentRetriever;
 import dev.langchain4j.rag.content.retriever.EmbeddingStoreContentRetriever;
 import dev.langchain4j.store.embedding.EmbeddingStore;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -102,7 +103,9 @@ public class XiaozhiAgentConfig {
      * 加了重排后，Agent 要绑这个管线（retrievalAugmentor），不再只绑单个检索器。
      */
     @Bean
-    RetrievalAugmentor retrievalAugmentorXiaozhi(ContentRetriever contentRetrieverXiaozhiPincone, ScoringModel scoringModel) {
+    RetrievalAugmentor retrievalAugmentorXiaozhi(
+            @Qualifier("contentRetrieverXiaozhiPincone") ContentRetriever contentRetrieverXiaozhiPincone,
+            ScoringModel scoringModel) {
         return DefaultRetrievalAugmentor.builder()
                 // 第一步：初筛，问题和文档都转成向量，按余弦相似度取最像的 5 条
                 .contentRetriever(contentRetrieverXiaozhiPincone)
