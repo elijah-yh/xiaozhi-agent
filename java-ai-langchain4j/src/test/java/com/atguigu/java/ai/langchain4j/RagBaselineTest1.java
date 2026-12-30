@@ -11,6 +11,7 @@ import dev.langchain4j.rag.query.Metadata;
 import dev.langchain4j.rag.query.Query;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 
 import java.util.List;
@@ -25,10 +26,12 @@ public class RagBaselineTest1 {
 
     /** 初筛检索器（如 Milvus + EmbeddingStoreContentRetriever），负责按阈值和候选数捞取片段 */
     @Autowired
+    @Qualifier("contentRetrieverXiaozhiPincone")
     private ContentRetriever contentRetriever;
 
     /** 完整检索增强管线（包含初筛 + 重排 Reranker），负责精排并裁剪最终注入模型的片段 */
     @Autowired
+    @Qualifier("retrievalAugmentorXiaozhi")
     private RetrievalAugmentor retrievalAugmentor;
 
     /**
@@ -48,8 +51,8 @@ public class RagBaselineTest1 {
         System.out.println("========== RAG 评测 ==========");
         // useRerank = false：仅走初筛检索器（重排前口径）
         evaluatePipeline("【初筛】只走检索器（重排前）", cases, false);
-        // useRerank = true：走完整管线（重排后口径）
-        evaluatePipeline("【完整管线】检索 + 重排（重排后）", cases, true);
+        // useRerank = true：走完整管线（重排后口径）——重排会调 rerank 模型，先注掉只测向量检索
+        // evaluatePipeline("【完整管线】检索 + 重排（重排后）", cases, true);
     }
 
     /**

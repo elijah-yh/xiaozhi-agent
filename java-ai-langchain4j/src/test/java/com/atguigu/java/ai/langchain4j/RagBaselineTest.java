@@ -4,13 +4,17 @@ import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.rag.AugmentationRequest;
 import dev.langchain4j.rag.AugmentationResult;
 import dev.langchain4j.rag.RetrievalAugmentor;
+import dev.langchain4j.rag.content.Content;
+import dev.langchain4j.rag.content.ContentMetadata;
 import dev.langchain4j.rag.content.retriever.ContentRetriever;
 import dev.langchain4j.rag.query.Metadata;
 import dev.langchain4j.rag.query.Query;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -25,9 +29,11 @@ import java.util.function.Function;
 public class RagBaselineTest {
 
     @Autowired
+    @Qualifier("contentRetrieverXiaozhiPincone")
     private ContentRetriever contentRetriever;
 
     @Autowired
+    @Qualifier("retrievalAugmentorXiaozhi")
     private RetrievalAugmentor retrievalAugmentor;
 
     /** 题型：决定该用哪种判据计算，前三种算命中排名，后两种算拦截是否成功 */
@@ -224,20 +230,45 @@ public class RagBaselineTest {
         }
     }
 
-    /** 初筛：只走检索器，返回片段文本 */
+    /** 初筛：只走检索器，返回片段文本，并打印每题每块的 score 用于调阈值 */
     private List<String> retrieveTexts(String question) {
-        return contentRetriever.retrieve(Query.from(question)).stream()
-                .map(content -> content.textSegment().text())
-                .toList();
+        // 查询向量检索器，拿到初筛片段
+        List<Content> contents = contentRetriever.retrieve(Query.from(question));
+        // 打印当前题返回块数量和每块的 score 分数（用于调阈值）
+        System.out.println("问题: " + question + " -> 返回块数: " + contents.size());
+        for (int i = 0; i < contents.size(); i++) {
+            Content content = contents.get(i);
+            Object score = content.metadata().get(ContentMetadata.SCORE);
+            System.out.printf("   [%d] score=%s%n", i + 1, score);
+        }
+        // 把片段文本收集起来，供后面的命中判断使用
+        List<String> texts = new ArrayList<>();
+        for (int i = 0; i < contents.size(); i++) {
+            texts.add(contents.get(i).textSegment().text());
+        }
+        return texts;
     }
 
-    /** 完整管线：检索 + 重排，返回最终注入模型的片段文本 */
+    /** 完整管线：检索 + 重排，返回最终注入模型的片段文本，并打印每题每块的 score */
     private List<String> augmentTexts(String question) {
+        // 把问题组装成 UserMessage / AugmentationRequest，走完整管线（初筛 + 重排）
         UserMessage userMessage = UserMessage.from(question);
         AugmentationRequest request = new AugmentationRequest(userMessage, Metadata.from(userMessage, null, null));
         AugmentationResult result = retrievalAugmentor.augment(request);
-        return result.contents().stream()
-                .map(content -> content.textSegment().text())
-                .toList();
+        // 取出重排后的片段列表
+        List<Content> contents = result.contents();
+        // 打印当前题返回块数量和每块的重排分（用于调重排阈值）
+        System.out.println("问题: " + question + " -> 返回块数: " + contents.size());
+        for (int i = 0; i < contents.size(); i++) {
+            Content content = contents.get(i);
+            Object score = content.metadata().get(ContentMetadata.RERANKED_SCORE);
+            System.out.printf("   [%d] rerankScore=%s%n", i + 1, score);
+        }
+        // 把片段文本收集起来，供后面的命中判断使用
+        List<String> texts = new ArrayList<>();
+        for (int i = 0; i < contents.size(); i++) {
+            texts.add(contents.get(i).textSegment().text());
+        }
+        return texts;
     }
 }

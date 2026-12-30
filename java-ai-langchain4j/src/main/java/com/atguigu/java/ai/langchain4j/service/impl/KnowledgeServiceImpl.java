@@ -97,6 +97,7 @@ public class KnowledgeServiceImpl implements KnowledgeService {
         embeddingStore.removeAll();
 
         // 自定义文档分割器：按段落切，每片不超过 300 token，重叠 30 token 保证连贯
+        // 切分顺序：先按段落切；段落超过 300 token 退化为按句子切；句子还超长再退化为按单词切
         // 注意：重叠只在段落超长需二次切时生效；段落总长小于上限时不会有重叠
         // 第三个参数是「尺子」：HuggingFace 用公开 BERT 词表按 token 计数，属通用口径——不绑定模型厂商、免 apiKey、离线可用，量出的是近似值；
         // 不传第三参则退化为按字符数；若要精确对口某模型族，可换对应 estimator（如 QwenTokenCountEstimator，已在 dashscope 依赖中）

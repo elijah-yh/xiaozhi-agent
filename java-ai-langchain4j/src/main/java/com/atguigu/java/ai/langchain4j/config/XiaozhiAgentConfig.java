@@ -113,6 +113,7 @@ public class XiaozhiAgentConfig {
                 .contentAggregator(ReRankingContentAggregator.builder()
                         .scoringModel(scoringModel)
                         .maxResults(3)
+                        .minScore(0.12)
                         .build())
                 // 第三步：注入，把检索到的片段拼进提示词。默认注入器只拼片段正文，
                 // 这里显式指定一个配置了元数据的注入器，让来源文件名和科室也随正文拼上，模型才能注明出处
