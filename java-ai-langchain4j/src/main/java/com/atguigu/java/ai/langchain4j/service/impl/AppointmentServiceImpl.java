@@ -9,8 +9,10 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.interceptor.TransactionAspectSupport;
 
 @Service
 public class AppointmentServiceImpl extends ServiceImpl<AppointmentMapper, Appointment>
@@ -53,7 +55,13 @@ public class AppointmentServiceImpl extends ServiceImpl<AppointmentMapper, Appoi
         }
         // 3. 扣号成功再写预约；写入失败会与扣号一起回滚
         appointment.setId(null);
-        save(appointment);
+        try {
+            save(appointment);
+        } catch (DuplicateKeyException e) {
+            // 并发时两个请求可能都过了第 1 步查重，由唯一索引兜底：标记回滚，把刚扣的号源退回去
+            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+            return "您在相同的科室和时间已有预约";
+        }
         return "预约成功，并返回预约详情";
     }
 

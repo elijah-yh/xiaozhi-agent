@@ -9,5 +9,6 @@ CREATE TABLE IF NOT EXISTS `appointment` (
     `date` VARCHAR(10) NOT NULL,
     `time` VARCHAR(10) NOT NULL,
     `doctor_name` VARCHAR(50) DEFAULT NULL,
-    PRIMARY KEY (`id`)
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_appointment_dedup` (`id_card`, `department`, `date`, `time`)
 );
