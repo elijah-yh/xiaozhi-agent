@@ -67,7 +67,7 @@ public class ChatService {
 
         // 3. 分派：医学咨询走知识库，预约挂号走挂号工具，医生信息先确定医生范围再检索医生档案，其余交给全能力 Agent 兜底
         // 4. 透传：Flux 原样返回，用户看到的是边生成边推送的流式回答
-        return switch (intent) {
+        Flux<String> answer = switch (intent) {
             case MEDICAL_CONSULT -> medicalConsultAgent.chat(memoryId, message);
             case APPOINTMENT -> appointmentAgent.chat(memoryId, message);
             case DOCTOR_INFO -> {
@@ -83,6 +83,11 @@ public class ChatService {
             }
             default -> xiaozhiAgent.chat(memoryId, message);
         };
+        // 模型生成异常时不断流，兜底返回友好提示
+        return answer.onErrorResume(e -> {
+            log.error("模型生成异常，返回兜底提示，memoryId={}", memoryId, e);
+            return Flux.just("当前服务繁忙，请稍后重试");
+        });
     }
 
     /**

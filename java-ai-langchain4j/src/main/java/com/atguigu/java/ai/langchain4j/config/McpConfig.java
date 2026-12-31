@@ -31,10 +31,10 @@ public class McpConfig {
                 .url("https://open.bigmodel.cn/api/mcp/web_search/mcp")
                 .customHeaders(Map.of("Authorization", "Bearer " + zhipuMcpApiKey))
                 .build();
-        // 2. 客户端：显式指定协议版本 2024-11-05（智谱服务器返回的版本），跳过自动探测
+        // 2. 客户端：显式指定协议版本 ，跳过自动探测
         McpClient mcpClient = DefaultMcpClient.builder()
                 .key("zhipu-web-search")
-                .protocolVersion("2024-11-05")
+                 .protocolVersion("2025-11-25")
                 .transport(transport)
                 .build();
         // 3. 工具提供者：把该客户端的工具打包，供 Agent 的 toolProvider 引用
